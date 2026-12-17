@@ -136,3 +136,7 @@ h3.sec { font-size: 16px; margin: 22px 0 8px; }
 h3.sec:first-child { margin-top: 4px; }
 h3.sec .mut { font-weight: 400; font-size: 13px; }
 p.note { font-size: 12.5px; margin: 6px 2px 0; }
+.vat-sw { float: right; display: flex; gap: 0; margin: 2px 0 0; }
+.vat-sw .btn { border-radius: 0; }
+.vat-sw .btn:first-child { border-radius: 8px 0 0 8px; }
+.vat-sw .btn:last-child { border-radius: 0 8px 8px 0; }
