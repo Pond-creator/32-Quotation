@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>เข้าสู่ระบบ — ใบเสนอราคา</title>
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="login-wrap">
+  <form class="login-card" id="f" autocomplete="on">
+    <h1>ระบบใบเสนอราคา</h1>
+    <p class="sub">APOSTROPHE L CO., LTD.</p>
+    <label>ชื่อผู้ใช้<input id="u" name="username" autocomplete="username" required autofocus></label>
+    <label>รหัสผ่าน<input id="p" name="password" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="err"></p>
+    <button class="btn btn-primary btn-lg" type="submit">เข้าสู่ระบบ</button>
+  </form>
+</div>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  if (Auth.token() && Auth.user()) location.href = 'list.html';
+  if (new URLSearchParams(location.search).get('expired')) document.getElementById('err').textContent = 'หมดเวลาเข้าระบบ กรุณาเข้าใหม่';
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await Api.call('login', { username: document.getElementById('u').value, password: document.getElementById('p').value }, { label: 'กำลังเข้าสู่ระบบ...' });
+    if (!r.success) { document.getElementById('err').textContent = r.message; return; }
+    Auth.save(r);
+    // ไม่มีรหัสเซลล์ (ผู้ดูแล/ผู้ดู) → ไปหน้ารายการ · เซลล์ → ไปหน้าออกใบเสนอราคา
+    location.href = (r.user.role === 'view' || !r.user.sale_code) ? 'list.html' : 'quote.html';
+  });
+</script>
+</body>
+</html>

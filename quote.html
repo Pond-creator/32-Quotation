@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ใบเสนอราคา</title>
+<link rel="icon" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/doc.css">
+</head>
+<body class="page-quote">
+<header id="topbar" class="topbar no-print"></header>
+
+<main class="quote-main no-print">
+  <div class="quote-toolbar">
+    <div id="mode-label" class="mode-label"></div>
+    <div class="legend"><span class="sw sw-fill"></span> ช่องที่ต้องกรอก · <span class="sw sw-ed"></span> ข้อความคงที่ (คลิกแก้ได้)</div>
+  </div>
+  <div class="paper-wrap"><div id="paper" class="paper"></div></div>
+  <datalist id="dl-customers"></datalist>
+  <input type="file" id="file-img" accept="image/*" hidden>
+</main>
+
+<div id="action-bar" class="action-bar no-print"></div>
+<div id="print-area" class="print-area"></div>
+
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/doc.js"></script>
+<script src="js/quote.js"></script>
+</body>
+</html>

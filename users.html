@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ผู้ใช้ — ใบเสนอราคา</title>
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="topbar" class="topbar"></header>
+<main class="page">
+  <div class="filters"><h2 style="margin:0;flex:1">ผู้ใช้งาน</h2><button class="btn btn-primary" id="b-add">➕ เพิ่มผู้ใช้</button></div>
+  <div class="panel" style="border-top:1px solid var(--line);border-radius:12px" id="panel"></div>
+  <p class="mut" style="color:var(--mut);font-size:14px">เลขเอกสาร = QT + รหัสเซลล์ + ปี + ลำดับ 4 หลัก (เช่น QTNT20260001) · เซลล์แต่ละคนรันลำดับของตัวเอง ไม่ทับกัน · ผู้ดูแลถ้าจะออกใบเองต้องตั้งรหัสด้วย<br>
+  เซลล์ =ออกใบเสนอราคาและเห็นเฉพาะใบของตัวเอง · ดูอย่างเดียว = เห็นทุกใบแต่แก้ไม่ได้ · ผู้ดูแล = ทำได้ทุกอย่าง<br>
+  ปิดใช้งาน = เข้าระบบไม่ได้ทันที (ข้อมูลเดิมยังอยู่ครบ)</p>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+(async function () {
+  const me = Auth.require(['admin']);
+  if (!me) return;
+  let users = [];
+  const panel = document.getElementById('panel');
+
+  async function load() {
+    const r = await Api.call('listUsers', {}, { label: 'กำลังโหลดรายชื่อ...' });
+    if (!r.success) { panel.innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
+    users = r.users; draw();
+  }
+  function draw() {
+    panel.innerHTML = `<table class="grid"><thead><tr><th>ชื่อผู้ใช้</th><th>รหัสเซลล์</th><th>ชื่อ</th><th>บรรทัดผู้ขายในใบเสนอราคา</th><th>บทบาท</th><th>สถานะ</th><th></th></tr></thead><tbody>
+      ${users.map((u, i) => `<tr><td><b>${esc(u.username)}</b></td><td>${u.sale_code ? `<b>${esc(u.sale_code)}</b> <span class="mut">QT${esc(u.sale_code)}${new Date().getFullYear()}xxxx</span>` : '<span class="mut">-</span>'}</td><td>${esc(u.name)}</td><td class="mut">${esc(u.seller_line)}</td>
+        <td>${Auth.roleName(u.role)}</td><td>${u.active ? '<span style="color:var(--ok)">ใช้งาน</span>' : '<span style="color:var(--bad)">ปิดใช้งาน</span>'}</td>
+        <td><button class="btn btn-sm" data-i="${i}">แก้ไข</button></td></tr>`).join('')}</tbody></table>`;
+  }
+  function edit(u) {
+    const isNew = !u.id;
+    const m = UI.modal(`<h3>${isNew ? 'เพิ่มผู้ใช้' : 'แก้ไข ' + esc(u.username)}</h3>
+      <div class="form-grid">
+      ${isNew ? '<label>ชื่อผู้ใช้ (อังกฤษ · ตัวเล็ก/ใหญ่ ใช้ได้เหมือนกัน)<input id="m-username" autocomplete="off" placeholder="เช่น sw"></label>' : `<label>ชื่อผู้ใช้<input value="${esc(u.username)}" disabled></label>`}
+      <label>รหัสเซลล์ (อังกฤษ 2-4 ตัว)<input id="m-code" value="${esc(u.sale_code || '')}" maxlength="4" style="text-transform:uppercase" autocomplete="off" placeholder="SW / NV / NT / SS"></label>
+      <p class="hint full">ตัวอย่างเลขใบเสนอราคาของคนนี้: <b>QT<span id="m-code-show" style="color:var(--pri)">(รหัสเซลล์)</span>${new Date().getFullYear()}0001</b><br>= QT + รหัสเซลล์ + ปี ค.ศ. (เปลี่ยนเองทุกปีตามวันที่เอกสาร) + ลำดับ 0001 ขึ้นไป
+        ${!isNew && u.sale_code ? '<br><span class="warn">เปลี่ยนรหัส = ใบใหม่ใช้รหัสใหม่ เริ่มนับ 0001 · ใบเก่าคงเลขเดิม</span>' : ''}</p>
+      <label>ชื่อ<input id="m-name" value="${esc(u.name || '')}" placeholder="เช่น ศุภดนัย"></label>
+      <label>บรรทัดผู้ขายในใบเสนอราคา<input id="m-seller" value="${esc(u.seller_line || '')}" placeholder="ผู้ขาย คุณศุภดนัย"></label>
+      <label>อีเมล<input id="m-email" value="${esc(u.email || '')}"></label>
+      <label>เบอร์โทร<input id="m-phone" value="${esc(u.phone || '')}"></label>
+      <label>บทบาท<select id="m-role">${['sales', 'view', 'admin'].map(r => `<option value="${r}"${(u.role || 'sales') === r ? ' selected' : ''}>${Auth.roleName(r)}</option>`).join('')}</select></label>
+      <label>${isNew ? 'รหัสผ่าน (อย่างน้อย 8 ตัว)' : 'รหัสผ่านใหม่ (ว่าง = ไม่เปลี่ยน)'}<input id="m-pw" type="text" autocomplete="off"></label>
+      ${isNew ? '' : `<label class="full" style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input id="m-active" type="checkbox" style="width:auto;margin:0"${u.active ? ' checked' : ''}${u.id === me.id ? ' disabled' : ''}> ใช้งานอยู่</label>`}
+      </div>
+      <p class="err" id="m-err"></p>
+      <div class="modal-actions"><button class="btn" id="m-cancel">ยกเลิก</button><button class="btn btn-primary" id="m-ok">บันทึก</button></div>`, { cls: 'wide' });
+    const v = id => (m.el.querySelector('#' + id) || {}).value;
+    m.el.querySelector('#m-name').addEventListener('input', e => {
+      const s = m.el.querySelector('#m-seller');
+      if (!s.dataset.touched) s.value = e.target.value ? 'ผู้ขาย คุณ' + e.target.value : '';
+    });
+    m.el.querySelector('#m-seller').addEventListener('input', e => e.target.dataset.touched = 1);
+    const codeIn = m.el.querySelector('#m-code'), codeShow = () => m.el.querySelector('#m-code-show').textContent = codeIn.value.toUpperCase() || '(รหัสเซลล์)';
+    codeIn.addEventListener('input', codeShow); codeShow();
+    m.el.querySelector('#m-cancel').onclick = m.close;
+    m.el.querySelector('#m-ok').onclick = async () => {
+      const a = m.el.querySelector('#m-active');
+      const r = await Api.call('saveUser', { user: { id: u.id, username: v('m-username'), name: v('m-name'), sale_code: (v('m-code') || '').trim().toUpperCase(), seller_line: v('m-seller'),
+        email: v('m-email'), phone: v('m-phone'), role: v('m-role'), password: v('m-pw'), active: a ? a.checked : true } }, { label: 'กำลังบันทึกผู้ใช้...' });
+      if (!r.success) { m.el.querySelector('#m-err').textContent = r.message; return; }
+      users = r.users; draw(); m.close(); UI.toast('บันทึกแล้ว');
+    };
+  }
+  document.getElementById('b-add').onclick = () => edit({});
+  panel.addEventListener('click', e => { if (e.target.dataset.i) edit(users[+e.target.dataset.i]); });
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+// ============================================================
+//  ตัวสร้างหน้าใบเสนอราคา (หน้าตาตาม Excel QT-2025.xlsx)
+//  mode 'edit' = หน้ากรอก (ช่องไฮไลต์ = เซลล์กรอก · ข้อความคงที่แก้ได้ด้วยการคลิก)
+//  mode 'print' = หน้าพิมพ์ A4 / ดูอย่างเดียว
+// ============================================================
+const Doc = (() => {
+  const COLS = '<colgroup><col style="width:17.8%"><col style="width:37.9%"><col style="width:12.4%"><col style="width:13.5%"><col style="width:18.4%"></colgroup>';
+
+  const money = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const price = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  const qtyFmt = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const num = v => Number(String(v == null ? '' : v).replace(/,/g, '')) || 0;
+  const r2 = n => Math.round(n * 100) / 100;
+  function dmy(iso) {
+    const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+  }
+
+  function calc(q, tpl) {
+    const subtotal = r2((q.items || []).reduce((s, it) => s + r2(num(it.qty) * num(it.unit_price)), 0));
+    const vat = r2(subtotal * num((tpl || {}).vat_rate == null ? 7 : tpl.vat_rate) / 100);
+    return { subtotal, vat, total: r2(subtotal + vat) };
+  }
+
+  // ---------- จำนวนเงินเป็นตัวอักษร (แบบ BAHTTEXT ของ Excel) ----------
+  const D = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+  const P = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน'];
+  function readGroup(n, hasHigher) {          // n < 1,000,000
+    const s = String(n); let out = '';
+    for (let i = 0; i < s.length; i++) {
+      const d = +s[i], pos = s.length - i - 1;
+      if (!d) continue;
+      if (pos === 1 && d === 1) out += 'สิบ';
+      else if (pos === 1 && d === 2) out += 'ยี่สิบ';
+      else if (pos === 0 && d === 1 && (s.length > 1 || hasHigher)) out += 'เอ็ด';
+      else out += D[d] + P[pos];
+    }
+    return out;
+  }
+  function readInt(n, hasHigher) {
+    if (n >= 1e6) {
+      const hi = Math.floor(n / 1e6), lo = n % 1e6;
+      return readInt(hi, hasHigher) + 'ล้าน' + (lo ? readGroup(lo, true) : '');
+    }
+    return readGroup(n, hasHigher);
+  }
+  function bahtText(v) {
+    let n = Math.round(Math.abs(Number(v) || 0) * 100);
+    const baht = Math.floor(n / 100), satang = n % 100;
+    if (!baht && !satang) return 'ศูนย์บาทถ้วน';
+    return (v < 0 ? 'ลบ' : '') + (baht ? readInt(baht) + 'บาท' : '') + (satang ? readGroup(satang) + 'สตางค์' : 'ถ้วน');
+  }
+
+  // ---------- ช่องกรอก / ข้อความแก้ได้ ----------
+  function field(mode, q, k, opts = {}) {
+    const v = q[k] == null ? '' : q[k];
+    if (mode !== 'edit') return `<span class="v ${opts.cls || ''}">${opts.prefix || ''}${esc(opts.show ? opts.show(v) : v)}</span>`;
+    if (opts.type === 'date') return `<input class="f" data-k="${k}" data-date="1" value="${esc(dmy(v))}" placeholder="วว/ดด/ปปปป" autocomplete="off">`;
+    if (opts.area) return `<textarea class="f ${opts.cls || ''}" data-k="${k}" rows="${opts.rows || 2}" placeholder="${opts.ph || ''}">${esc(v)}</textarea>`;
+    return `<input class="f ${opts.cls || ''}" data-k="${k}" type="${opts.type || 'text'}" value="${esc(v)}" placeholder="${opts.ph || ''}"${opts.list ? ` list="${opts.list}"` : ''} autocomplete="off">`;
+  }
+  // ข้อความคงที่ (ไม่ไฮไลต์) — หน้ากรอกคลิกแก้ได้เหมือนพิมพ์ทับใน Excel
+  function fixed(mode, text, key, cls = '') {
+    return mode === 'edit'
+      ? `<span class="ed ${cls}" contenteditable="plaintext-only" spellcheck="false" data-t="${key}">${esc(text)}</span>`
+      : `<span class="${cls}">${esc(text)}</span>`;
+  }
+
+  function itemRow(mode, it, i) {
+    const amt = r2(num(it.qty) * num(it.unit_price));
+    if (mode !== 'edit') {
+      return `<tr class="it">
+        <td class="c-img">${it.image_data ? `<img src="${it.image_data}" alt="">` : ''}${it.code ? `<div class="code">${esc(it.code)}</div>` : ''}</td>
+        <td class="c-desc">${esc(it.description)}</td>
+        <td class="c-num center">${it.qty === '' || it.qty == null ? '' : qtyFmt(it.qty)}</td>
+        <td class="c-num">${it.unit_price === '' || it.unit_price == null ? '' : price(it.unit_price)}</td>
+        <td class="c-num">${money(amt)}</td></tr>`;
+    }
+    return `<tr class="it" data-i="${i}">
+      <td class="c-img">
+        <div class="img-drop f-cell" tabindex="0" title="คลิกเลือกรูป หรือ คัดลอกรูปแล้วกด Ctrl+V">
+          ${it.image_data ? `<img src="${it.image_data}" alt=""><button class="img-x" title="ลบรูป">×</button>` : '<span>🖼️ คลิกเลือกรูป<br>หรือ Ctrl+V วางรูป</span>'}
+        </div>
+        <input class="f f-code" data-ik="code" value="${esc(it.code || '')}" placeholder="รหัสสินค้า (ถ้ามี)">
+        <div class="row-tools no-print">
+          <button class="row-up" title="เลื่อนขึ้น">▲</button><button class="row-down" title="เลื่อนลง">▼</button><button class="row-del" title="ลบรายการ">🗑</button>
+        </div>
+      </td>
+      <td class="c-desc"><textarea class="f" data-ik="description" rows="3" placeholder="รายละเอียดสินค้า">${esc(it.description || '')}</textarea></td>
+      <td class="c-num"><input class="f num center" data-ik="qty" inputmode="decimal" value="${it.qty == null ? '' : esc(it.qty)}"></td>
+      <td class="c-num"><input class="f num" data-ik="unit_price" inputmode="decimal" value="${it.unit_price == null ? '' : esc(it.unit_price)}"></td>
+      <td class="c-num amt">${money(amt)}</td></tr>`;
+  }
+
+  function render(q, tpl, mode) {
+    tpl = tpl || {};
+    const t = calc(q, tpl);
+    const terms = tpl.terms || [];
+    const items = (q.items && q.items.length) ? q.items : (mode === 'edit' ? [{}] : []);
+    const vatLbl = `Vat ${num(tpl.vat_rate == null ? 7 : tpl.vat_rate)}%`;
+    const colon = (s) => s; // ค่าทางขวาใน Excel ขึ้นต้นด้วย ": "
+    return `
+    <div class="doc ${mode}">
+      <div class="doc-head">
+        <div class="h-company">${fixed(mode, tpl.company, 'company')}</div>
+        <div class="h-line">${fixed(mode, tpl.address, 'address')}</div>
+        <div class="h-line">${fixed(mode, tpl.contact, 'contact')}</div>
+        <div class="h-seller">${mode === 'edit' ? field(mode, q, 'seller_line', { cls: 'center plain' }) : esc(q.seller_line)}</div>
+        <div class="h-title">${fixed(mode, tpl.title, 'title')}</div>
+      </div>
+      <table class="info"><colgroup><col style="width:20%"><col style="width:31%"><col style="width:5%"><col style="width:21%"><col style="width:23%"></colgroup><tbody>
+        <tr><th>CUSTOMER NAME/ชื่อลูกค้า</th><td colspan="2">${field(mode, q, 'customer_name', { list: 'dl-customers', ph: 'ชื่อบริษัทลูกค้า' })}</td>
+            <th>Doc No./เลขที่เอกสาร</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}<small id="docno-hint"></small></div>` : field(mode, q, 'doc_no', { prefix: ': ' })}</td></tr>
+        <tr><th>ADDRESS/ ที่อยู่</th><td colspan="2" class="addr">${field(mode, q, 'address', { area: true, rows: 2, cls: 'pre' })}</td>
+            <th>DATE/วันที่</th><td>${field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
+        <tr><th>TAX ID/เลขประจำตัวผู้เสียภาษี</th><td colspan="2">${field(mode, q, 'tax_id', { ph: '13 หลัก' })}</td><th></th><td></td></tr>
+        <tr><th>CONTACT/ผู้ติดต่อ</th><td colspan="2">${field(mode, q, 'contact')}</td>
+            <th>SHIPPED FROM/ ส่งจาก</th><td>${field(mode, q, 'shipped_from', { prefix: ': ' })}</td></tr>
+        <tr><th>TEL/โทร</th><td colspan="2">${field(mode, q, 'tel')}</td>
+            <th>PAYMENT/การชำระเงิน</th><td>${field(mode, q, 'payment', { prefix: ': ' })}</td></tr>
+        <tr><th>E-MAIL/อีเมล์</th><td colspan="2">${field(mode, q, 'email')}</td><th></th><td></td></tr>
+      </tbody></table>
+      <table class="items">${COLS}
+        <thead>
+          <tr><th rowspan="2">PRODUCT CODE</th><th rowspan="2">DESCRIPTION</th><th>QUANTITY</th><th>UNIT PRICE</th><th>AMOUNT</th></tr>
+          <tr><th>(PCS)</th><th>(THB)</th><th>(THB)</th></tr>
+        </thead>
+        <tbody id="items-body">${items.map((it, i) => itemRow(mode, it, i)).join('')}</tbody>
+      </table>
+      ${mode === 'edit' ? '<div class="add-row no-print"><button class="btn" id="btn-add-row">➕ เพิ่มรายการสินค้า</button></div>' : ''}
+      <table class="totals">${COLS}<tbody>
+        <tr><td colspan="3" class="blank"></td><th>Total</th><td class="c-num" id="t-sub">${money(t.subtotal)}</td></tr>
+        <tr><td colspan="3" class="blank"></td><th>${vatLbl}</th><td class="c-num" id="t-vat">${money(t.vat)}</td></tr>
+        <tr><th class="words-lbl">จำนวน</th><td colspan="2" class="words" id="t-words">${bahtText(t.total)}</td><th>Total Balance</th><td class="c-num" id="t-total">${money(t.total)}</td></tr>
+      </tbody></table>
+      <table class="terms"><colgroup><col style="width:17.8%"><col></colgroup><tbody>
+        ${terms.map((r, i) => `<tr${mode !== 'edit' && !String(r[0]).trim() && !String(r[1]).trim() ? ' class="gap"' : ''}><th>${fixed(mode, r[0], 'term_l_' + i)}</th><td>${fixed(mode, colon(r[1]), 'term_r_' + i)}</td></tr>`).join('')}
+      </tbody></table>
+      <div class="signs">
+        <div class="s-col">
+          <div class="s-top">ACCEPTED BY :</div>
+          <div class="stamp">ประทับตรา</div>
+          <div class="s-bot">CUSTOMER SIGNATURE</div>
+        </div>
+        <div class="s-col">
+          <div class="s-top">${fixed(mode, tpl.sign_company, 'sign_company')}</div>
+          <div class="s-name">${esc(q.seller_line || '')}</div>
+          <div class="s-bot">AUTHORIZED SIGNATURE</div>
+        </div>
+        <div class="s-col">
+          <div class="s-top">Approved By :</div>
+          <div class="s-name">${fixed(mode, tpl.sign_manager, 'sign_manager')}</div>
+          <div class="s-bot">AUTHORIZED SIGNATURE</div>
+        </div>
+      </div>
+      <div class="doc-foot">${fixed(mode, tpl.footer, 'footer')}</div>
+    </div>`;
+  }
+
+  // ใส่เลขเอกสารที่มุมล่างซ้ายทุกหน้าตอนพิมพ์
+  function pageFooter(docNo) {
+    let st = document.getElementById('page-doc-style');
+    if (!st) { st = document.createElement('style'); st.id = 'page-doc-style'; document.head.appendChild(st); }
+    const safe = String(docNo || '').replace(/["\\]/g, '');
+    st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
+  }
+
+  return { render, itemRow, pageFooter, calc, bahtText, money, price, num, dmy };
+})();

@@ -1,0 +1,401 @@
+// ============================================================
+//  หน้าออก/แก้ใบเสนอราคา
+//  quote.html            = ออกใบใหม่
+//  quote.html?doc=QT...  = เปิดใบเดิม (เจ้าของ/แอดมิน = แก้ได้ · คนอื่น = ดูและพิมพ์)
+//  quote.html?copy=QT... = คัดลอกใบเดิมเป็นใบใหม่
+// ============================================================
+(async function () {
+  const user = Auth.require(['admin', 'sales', 'view']);
+  if (!user) return;
+
+  const params = new URLSearchParams(location.search);
+  const paper = document.getElementById('paper');
+  const bar = document.getElementById('action-bar');
+  const fileInput = document.getElementById('file-img');
+  let q = null, mode = 'edit', dirty = false, customers = [], imgTarget = -1;
+
+  const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const draftKey = () => `qt_draft_${user.id}_${q && q.original_doc_no ? q.original_doc_no : 'new'}`;
+
+  function blank() {
+    return {
+      doc_no: '', auto_no: true, doc_date: today(), customer_name: '', address: '', tax_id: '', contact: '',
+      tel: '', email: '', shipped_from: 'BANGKOK', payment: 'Bank Transfer', seller_line: user.seller_line || '',
+      items: [{}], template: clone(Auth.template() || {})
+    };
+  }
+
+  // ---------------- เริ่มต้น ----------------
+  const docParam = params.get('doc'), copyParam = params.get('copy');
+  if (docParam || copyParam) {
+    const r = await Api.call('getQuote', { doc_no: docParam || copyParam }, { label: 'กำลังเปิดเอกสาร...' });
+    if (!r.success) { await UI.alert(r.message); location.href = 'list.html'; return; }
+    if (copyParam) {
+      if (user.role === 'view') { location.href = 'list.html'; return; }
+      const src = r.quote;
+      q = Object.assign(blank(), {
+        customer_name: src.customer_name, address: src.address, tax_id: src.tax_id, contact: src.contact,
+        tel: src.tel, email: src.email, shipped_from: src.shipped_from, payment: src.payment,
+        items: src.items.map(it => ({ code: it.code, description: it.description, qty: it.qty, unit_price: it.unit_price,
+                                       image_id: it.image_id, image_data: it.image_data })),
+        template: src.template
+      });
+      dirty = true;
+      history.replaceState(null, '', 'quote.html');
+    } else {
+      q = r.quote;
+      q.original_doc_no = q.doc_no;
+      q.auto_no = false;
+      mode = (q.can_edit && user.role !== 'view') ? 'edit' : 'view';
+    }
+  } else {
+    if (user.role === 'view') { location.href = 'list.html'; return; }
+    q = blank();
+    const saved = readDraft();
+    if (saved && await UI.confirm('มีใบเสนอราคาที่กรอกค้างไว้ยังไม่ได้บันทึก\nจะกู้คืนมากรอกต่อไหม?', 'กู้คืน', 'เริ่มใบใหม่')) {
+      q = saved; dirty = true;
+    } else clearDraft();
+  }
+
+  render();
+  if (mode === 'edit') {
+    if (q.auto_no) peekNo();
+    Api.call('customers', {}, { silent: true }).then(r => {
+      if (!r.success) return;
+      customers = r.customers;
+      document.getElementById('dl-customers').innerHTML =
+        customers.map(c => `<option value="${esc(c.customer_name)}">${esc(c.tax_id || '')}</option>`).join('');
+    });
+  }
+
+  // ---------------- วาดหน้า ----------------
+  function render() {
+    document.getElementById('mode-label').innerHTML = mode === 'view'
+      ? `ดูเอกสาร <b>${esc(q.doc_no)}</b> <small>(ของ ${esc(q.owner_name || '')} · ดูและพิมพ์ได้อย่างเดียว)</small>`
+      : q.original_doc_no ? `แก้ไขเอกสาร <b>${esc(q.original_doc_no)}</b>` : 'ออกใบเสนอราคาใหม่';
+    document.querySelector('.legend').style.display = mode === 'edit' ? '' : 'none';
+    paper.innerHTML = Doc.render(q, q.template, mode === 'edit' ? 'edit' : 'print');
+    renderBar();
+    if (mode !== 'edit') return;
+    paper.querySelectorAll('textarea').forEach(autoGrow);
+    docNoHint();
+  }
+
+  function renderBar() {
+    if (mode === 'view') {
+      bar.innerHTML = `<a class="btn" href="list.html">← กลับหน้ารายการ</a>
+        ${user.role !== 'view' ? `<a class="btn" href="quote.html?copy=${encodeURIComponent(q.doc_no)}">📄 คัดลอกเป็นใบใหม่</a>` : ''}
+        <button class="btn btn-primary" id="b-print">🖨️ พิมพ์ / บันทึก PDF</button>`;
+      bar.querySelector('#b-print').onclick = () => printDoc(q);
+      return;
+    }
+    bar.innerHTML = `
+      <div class="sum">ยอดรวม <b id="bar-total">${Doc.money(Doc.calc(q, q.template).total)}</b> บาท <small>(รวม VAT)</small></div>
+      <div class="sp"></div>
+      ${q.original_doc_no ? `<a class="btn" href="quote.html?copy=${encodeURIComponent(q.original_doc_no)}">📄 คัดลอกเป็นใบใหม่</a>` : `<button class="btn" id="b-clear">🧹 ล้างฟอร์ม</button>`}
+      <button class="btn" id="b-print">🖨️ พิมพ์</button>
+      <button class="btn btn-primary btn-lg" id="b-save">✅ ยืนยันบันทึก</button>`;
+    bar.querySelector('#b-save').onclick = () => save(false);
+    bar.querySelector('#b-print').onclick = async () => {
+      if (dirty || !q.original_doc_no) {
+        if (!await UI.confirm('ต้องบันทึกเข้าระบบก่อนพิมพ์ (จะได้เลขเอกสารจริง)\nบันทึกเลยไหม?', 'บันทึกแล้วพิมพ์')) return;
+        if (await save(true)) printDoc(q);
+      } else printDoc(q);
+    };
+    const c = bar.querySelector('#b-clear');
+    if (c) c.onclick = async () => {
+      if (!await UI.confirm('ล้างข้อมูลที่กรอกทั้งหมด แล้วเริ่มใบใหม่?', 'ล้างฟอร์ม')) return;
+      clearDraft(); q = blank(); dirty = false; render(); peekNo();
+    };
+  }
+
+  function refreshTotals() {
+    const t = Doc.calc(q, q.template);
+    paper.querySelector('#t-sub').textContent = Doc.money(t.subtotal);
+    paper.querySelector('#t-vat').textContent = Doc.money(t.vat);
+    paper.querySelector('#t-total').textContent = Doc.money(t.total);
+    paper.querySelector('#t-words').textContent = Doc.bahtText(t.total);
+    const bt = document.getElementById('bar-total');
+    if (bt) bt.textContent = Doc.money(t.total);
+  }
+
+  function rerenderItems() {
+    const body = paper.querySelector('#items-body');
+    body.innerHTML = q.items.map((it, i) => Doc.itemRow('edit', it, i)).join('');
+    body.querySelectorAll('textarea').forEach(autoGrow);
+    refreshTotals();
+  }
+
+  function autoGrow(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+
+  function touch() {
+    dirty = true;
+    clearTimeout(touch.t);
+    touch.t = setTimeout(writeDraft, 700);
+  }
+
+  // ---------------- เลขเอกสาร ----------------
+  async function peekNo() {
+    const r = await Api.call('peekNextNo', { date: q.doc_date }, { silent: true });
+    if (r.code === 'NOCODE') {
+      const h = document.getElementById('docno-hint');
+      if (h) h.innerHTML = '<span style="color:#c62828">ยังไม่มีรหัสเซลล์ — แจ้งผู้ดูแล</span>';
+      if (!peekNo.warned) { peekNo.warned = true; UI.alert(r.message); }
+      return;
+    }
+    if (r.success && q.auto_no) {
+      q.doc_no = r.doc_no;
+      const el = paper.querySelector('[data-k="doc_no"]');
+      if (el) el.value = r.doc_no;
+      docNoHint();
+    }
+  }
+  function docNoHint() {
+    const h = document.getElementById('docno-hint');
+    if (!h) return;
+    if (q.original_doc_no) h.textContent = 'เลขเดิมของเอกสารนี้';
+    else h.innerHTML = q.auto_no ? 'เลขอัตโนมัติ' : 'กำหนดเอง · <a href="#" id="docno-auto">ใช้เลขอัตโนมัติ</a>';
+    const a = document.getElementById('docno-auto');
+    if (a) a.onclick = e => { e.preventDefault(); q.auto_no = true; peekNo(); };
+  }
+
+  // ---------------- รับค่าจากช่องกรอก ----------------
+  paper.addEventListener('input', e => {
+    if (mode !== 'edit') return;
+    const el = e.target;
+    if (el.tagName === 'TEXTAREA') autoGrow(el);
+    if (el.dataset.date) {
+      const iso = parseDate(el.value);
+      el.classList.toggle('bad', !iso);
+      if (iso) q[el.dataset.k] = iso;
+    } else if (el.dataset.k) {
+      q[el.dataset.k] = el.value;
+      if (el.dataset.k === 'doc_no') { q.auto_no = false; docNoHint(); }
+      if (el.dataset.k === 'seller_line') paper.querySelectorAll('.s-name')[0].textContent = el.value;
+    } else if (el.dataset.ik) {
+      const i = +el.closest('tr').dataset.i;
+      q.items[i][el.dataset.ik] = el.value;
+      if (el.dataset.ik === 'qty' || el.dataset.ik === 'unit_price') {
+        const it = q.items[i];
+        el.closest('tr').querySelector('.amt').textContent = Doc.money(Doc.num(it.qty) * Doc.num(it.unit_price));
+        refreshTotals();
+      }
+    } else if (el.dataset.t) {
+      setTemplateText(el.dataset.t, el.innerText.replace(/\n+$/, ''));
+    }
+    touch();
+  });
+
+  paper.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.k === 'doc_date') {
+      if (el.classList.contains('bad')) UI.toast('วันที่ต้องเป็น วว/ดด/ปปปป เช่น 29/08/2026');
+      else { el.value = Doc.dmy(q.doc_date); if (q.auto_no) peekNo(); }
+    }
+    if (el.dataset.k === 'customer_name') fillCustomer(el.value);
+    if (el.classList.contains('num')) {              // จัดรูปตัวเลข: ตัด , และช่องว่าง
+      const v = el.value.replace(/[, ]/g, '');
+      if (v && isNaN(Number(v))) { el.classList.add('bad'); UI.toast('กรอกเป็นตัวเลข'); }
+      else { el.classList.remove('bad'); el.value = v; }
+    }
+  });
+
+  // รับ วว/ดด/ปปปป (ปี พ.ศ. ก็ได้) → yyyy-mm-dd
+  function parseDate(s) {
+    const m = String(s).trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+    if (!m) return null;
+    let [d, mo, y] = [+m[1], +m[2], +m[3]];
+    if (y > 2400) y -= 543;
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  function setTemplateText(key, text) {
+    const m = key.match(/^term_([lr])_(\d+)$/);
+    if (m) q.template.terms[+m[2]][m[1] === 'l' ? 0 : 1] = text;
+    else q.template[key] = text;
+  }
+
+  function fillCustomer(name) {
+    const c = customers.find(x => x.customer_name === name);
+    if (!c) return;
+    let filled = 0;
+    ['address', 'tax_id', 'contact', 'tel', 'email'].forEach(k => {
+      if (!String(q[k] || '').trim() && c[k]) {
+        q[k] = c[k]; filled++;
+        const el = paper.querySelector(`[data-k="${k}"]`);
+        if (el) { el.value = c[k]; if (el.tagName === 'TEXTAREA') autoGrow(el); }
+      }
+    });
+    if (filled) UI.toast('เติมข้อมูลลูกค้าจากใบเก่าให้แล้ว');
+  }
+
+  // ---------------- รายการสินค้า ----------------
+  paper.addEventListener('click', async e => {
+    if (mode !== 'edit') return;
+    const t = e.target;
+    if (t.id === 'btn-add-row') {
+      q.items.push({}); rerenderItems(); touch();
+      const rows = paper.querySelectorAll('#items-body tr');
+      rows[rows.length - 1].querySelector('textarea').focus();
+      return;
+    }
+    const tr = t.closest('tr.it');
+    if (!tr) return;
+    const i = +tr.dataset.i;
+    if (t.classList.contains('row-del')) {
+      const it = q.items[i];
+      if ((it.description || it.qty || it.image_data) && !await UI.confirm('ลบรายการที่ ' + (i + 1) + ' ?', 'ลบ')) return;
+      q.items.splice(i, 1);
+      if (!q.items.length) q.items.push({});
+      rerenderItems(); touch();
+    } else if (t.classList.contains('row-up') && i > 0) {
+      [q.items[i - 1], q.items[i]] = [q.items[i], q.items[i - 1]]; rerenderItems(); touch();
+    } else if (t.classList.contains('row-down') && i < q.items.length - 1) {
+      [q.items[i + 1], q.items[i]] = [q.items[i], q.items[i + 1]]; rerenderItems(); touch();
+    } else if (t.classList.contains('img-x')) {
+      e.stopPropagation();
+      delete q.items[i].image_data; delete q.items[i].image_id;
+      rerenderItems(); touch();
+    } else if (t.closest('.img-drop')) {
+      imgTarget = i; fileInput.value = ''; fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) setImage(imgTarget, fileInput.files[0]); });
+
+  // วางรูป (Ctrl+V) ตอนเคอร์เซอร์อยู่ในแถวไหน ก็ใส่รูปให้แถวนั้น
+  document.addEventListener('paste', e => {
+    if (mode !== 'edit') return;
+    const tr = document.activeElement && document.activeElement.closest && document.activeElement.closest('tr.it');
+    if (!tr) return;
+    const file = [...(e.clipboardData || {}).items || []].find(x => x.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    setImage(+tr.dataset.i, file.getAsFile());
+  });
+  paper.addEventListener('dragover', e => { if (e.target.closest('.img-drop')) e.preventDefault(); });
+  paper.addEventListener('drop', e => {
+    const d = e.target.closest('.img-drop');
+    if (!d || !e.dataTransfer.files[0]) return;
+    e.preventDefault();
+    setImage(+d.closest('tr').dataset.i, e.dataTransfer.files[0]);
+  });
+
+  async function setImage(i, file) {
+    if (!file || !file.type.startsWith('image/')) { UI.toast('ไฟล์นี้ไม่ใช่รูป'); return; }
+    try {
+      q.items[i].image_data = await shrink(file);
+      delete q.items[i].image_id;              // รูปใหม่ → อัปโหลดใหม่ตอนบันทึก
+      rerenderItems(); touch();
+    } catch (_) { UI.toast('เปิดรูปไม่ได้'); }
+  }
+
+  // ย่อรูปไม่เกิน 1000px เป็น JPEG (พื้นขาว) — กันไฟล์ใหญ่หลุดระหว่างส่ง
+  function shrink(file) {
+    return new Promise((ok, fail) => {
+      const img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 1000 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        let data = c.toDataURL('image/jpeg', 0.85);
+        if (data.length > 1400000) data = c.toDataURL('image/jpeg', 0.6);
+        ok(data);
+      };
+      img.onerror = fail;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  // ---------------- บันทึก ----------------
+  async function save(quiet) {
+    const items = q.items.filter(it => String(it.description || '').trim() || it.qty || it.image_data);
+    if (!String(q.customer_name || '').trim()) { await UI.alert('กรุณากรอกชื่อลูกค้า'); focusK('customer_name'); return false; }
+    if (!items.length) { await UI.alert('กรุณาใส่สินค้าอย่างน้อย 1 รายการ'); return false; }
+    const badRow = items.findIndex(it => isNaN(Number(String(it.qty || 0).replace(/,/g, ''))) || isNaN(Number(String(it.unit_price || 0).replace(/,/g, ''))));
+    if (badRow >= 0) { await UI.alert('จำนวน/ราคา ของรายการที่ ' + (badRow + 1) + ' ไม่ใช่ตัวเลข'); return false; }
+    if (!q.doc_no && !q.auto_no) { await UI.alert('กรุณากรอกเลขเอกสาร'); focusK('doc_no'); return false; }
+
+    const payload = clone(q);
+    payload.items = items.map(it => it.image_id ? Object.assign({}, it, { image_data: undefined }) : it);
+    const r = await Api.call('saveQuote', { quote: payload }, { label: 'กำลังบันทึก...', keepOnAuthFail: true });
+    if (!r.success) {
+      if (r.code === 'AUTH') { await UI.alert('หมดเวลาเข้าระบบ — ข้อมูลที่กรอกเก็บไว้ในเครื่องแล้ว\nเข้าระบบใหม่แล้วกดกู้คืนได้'); writeDraft(); Auth.logout(true); return false; }
+      await UI.alert(r.message, 'บันทึกไม่สำเร็จ');
+      if (r.code === 'DUP') focusK('doc_no');
+      return false;
+    }
+    clearDraft();
+    q = r.quote; q.original_doc_no = q.doc_no; q.auto_no = false; dirty = false;
+    history.replaceState(null, '', 'quote.html?doc=' + encodeURIComponent(q.doc_no));
+    render();
+    if (r.notice) await UI.alert(r.notice, 'เลขเอกสารเปลี่ยน');
+    if (!quiet) doneDialog();
+    return true;
+  }
+
+  function focusK(k) { const el = paper.querySelector(`[data-k="${k}"]`); if (el) el.focus(); }
+
+  // ป็อปอัพกลางจอหลังบันทึก — เลือกพิมพ์ หรือไปทำอย่างอื่นต่อ
+  function doneDialog() {
+    const m = UI.modal(`
+      <div class="done-ico">✅</div>
+      <h3 class="center">บันทึกเรียบร้อย</h3>
+      <p class="center">เลขที่ <b>${esc(q.doc_no)}</b> · ${esc(q.customer_name)}<br>ยอดรวม <b>${Doc.money(q.total)}</b> บาท</p>
+      <div class="done-actions">
+        <button class="btn btn-primary btn-lg" data-a="print">🖨️ พิมพ์ใบเสนอราคา</button>
+        <button class="btn" data-a="new">➕ ออกใบใหม่</button>
+        <button class="btn" data-a="list">📋 ไปหน้ารายการ</button>
+        <button class="btn" data-a="stay">✏️ แก้ไขต่อ</button>
+      </div>`, { cls: 'modal-done' });
+    m.el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+      m.close();
+      const a = b.dataset.a;
+      if (a === 'print') printDoc(q);
+      if (a === 'new') location.href = 'quote.html';
+      if (a === 'list') location.href = 'list.html';
+    });
+  }
+
+  // ---------------- พิมพ์ A4 ----------------
+  async function printDoc(doc) {
+    const area = document.getElementById('print-area');
+    area.innerHTML = Doc.render(doc, doc.template, 'print');
+    Doc.pageFooter(doc.doc_no);
+    await document.fonts.ready;
+    await Promise.all([...area.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
+    const oldTitle = document.title;
+    document.title = `${doc.doc_no} ${doc.customer_name}`.replace(/[\\/:*?"<>|]/g, ' ');   // = ชื่อไฟล์ตอนบันทึก PDF
+    const done = () => { document.title = oldTitle; area.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+  }
+
+  // ---------------- งานค้าง (กันข้อมูลหาย) ----------------
+  function writeDraft() {
+    if (mode !== 'edit' || !dirty || !hasContent()) return;
+    try { localStorage.setItem(draftKey(), JSON.stringify(q)); }
+    catch (_) {      // รูปใหญ่จนเต็มที่เก็บ → เก็บแบบไม่มีรูป
+      try { const lite = clone(q); lite.items.forEach(it => delete it.image_data); localStorage.setItem(draftKey(), JSON.stringify(lite)); } catch (__) {}
+    }
+  }
+  function readDraft() { try { return JSON.parse(localStorage.getItem(`qt_draft_${user.id}_new`)); } catch (_) { return null; } }
+  function clearDraft() { localStorage.removeItem(draftKey()); }
+
+  // เตือนก่อนออกจากหน้า เฉพาะตอนที่กรอกข้อมูลจริงแล้ว (ฟอร์มว่าง/แก้แค่ข้อความคงที่ = ไม่เตือน)
+  const hasContent = () => String(q.customer_name || '').trim() ||
+    q.items.some(it => String(it.description || '').trim() || it.qty || it.unit_price || it.image_data);
+  window.addEventListener('beforeunload', e => {
+    if (dirty && mode === 'edit' && hasContent()) { writeDraft(); e.preventDefault(); e.returnValue = ''; }
+  });
+})();

@@ -1,0 +1,111 @@
+// ============================================================
+//  Session + แถบเมนูบน + ป็อปอัพทั่วไป
+// ============================================================
+const Auth = (() => {
+  const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
+  const token = () => localStorage.getItem(K.t) || '';
+  const setToken = t => localStorage.setItem(K.t, t);
+  const user = () => { try { return JSON.parse(localStorage.getItem(K.u)); } catch (_) { return null; } };
+  const template = () => { try { return JSON.parse(localStorage.getItem(K.tpl)); } catch (_) { return null; } };
+
+  function save(res) {
+    setToken(res.token);
+    localStorage.setItem(K.u, JSON.stringify(res.user));
+    localStorage.setItem(K.tpl, JSON.stringify(res.template));
+  }
+  function logout(expired) {
+    Object.values(K).forEach(k => localStorage.removeItem(k));
+    Object.keys(localStorage).filter(k => k.startsWith('qt_draft')).forEach(k => localStorage.removeItem(k));
+    location.href = 'index.html' + (expired ? '?expired=1' : '');
+  }
+  // เรียกตอนเปิดทุกหน้า (ยกเว้นหน้า login)
+  function require(roles) {
+    const u = user();
+    if (!token() || !u) { location.href = 'index.html'; return null; }
+    if (roles && !roles.includes(u.role)) { location.href = 'list.html'; return null; }
+    renderTopbar(u);
+    return u;
+  }
+
+  function renderTopbar(u) {
+    const bar = document.getElementById('topbar');
+    if (!bar) return;
+    const page = location.pathname.split('/').pop() || 'index.html';
+    const links = [];
+    if (u.role !== 'view') links.push(['quote.html', '➕ ออกใบเสนอราคา']);
+    links.push(['list.html', '📋 รายการ / รายงาน']);
+    if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);
+    bar.innerHTML = `
+      <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}</div>
+      <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
+      <div class="me">
+        <span>${u.sale_code ? `<b>${esc(u.sale_code)}</b> · ` : ''}${esc(u.name)} <small>(${roleName(u.role)})</small></span>
+        <button class="btn-ghost" id="btn-pw">เปลี่ยนรหัส</button>
+        <button class="btn-ghost" id="btn-out">ออก</button>
+      </div>`;
+    bar.querySelector('#btn-out').onclick = () => logout();
+    bar.querySelector('#btn-pw').onclick = changePasswordDialog;
+  }
+
+  function changePasswordDialog() {
+    const m = UI.modal(`
+      <h3>เปลี่ยนรหัสผ่าน</h3>
+      <label>รหัสเดิม<input type="password" id="pw-old" autocomplete="current-password"></label>
+      <label>รหัสใหม่ (อย่างน้อย 8 ตัว)<input type="password" id="pw-new" autocomplete="new-password"></label>
+      <label>ยืนยันรหัสใหม่<input type="password" id="pw-new2" autocomplete="new-password"></label>
+      <p class="err" id="pw-err"></p>
+      <div class="modal-actions"><button class="btn" id="pw-cancel">ยกเลิก</button><button class="btn btn-primary" id="pw-ok">บันทึก</button></div>`);
+    m.el.querySelector('#pw-cancel').onclick = m.close;
+    m.el.querySelector('#pw-ok').onclick = async () => {
+      const o = m.el.querySelector('#pw-old').value, n = m.el.querySelector('#pw-new').value;
+      const err = m.el.querySelector('#pw-err');
+      if (n !== m.el.querySelector('#pw-new2').value) { err.textContent = 'รหัสใหม่ 2 ช่องไม่ตรงกัน'; return; }
+      const r = await Api.call('changePassword', { oldPassword: o, newPassword: n });
+      if (!r.success) { err.textContent = r.message; return; }
+      m.close(); UI.toast('เปลี่ยนรหัสแล้ว');
+    };
+  }
+
+  const roleName = r => ({ admin: 'ผู้ดูแล', sales: 'เซลล์', view: 'ดูอย่างเดียว' }[r] || r);
+  return { token, setToken, user, template, save, logout, require, roleName };
+})();
+
+// ---------- ป็อปอัพกลางจอ / toast ----------
+const UI = {
+  modal(html, opts = {}) {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-back';
+    wrap.innerHTML = `<div class="modal ${opts.cls || ''}">${html}</div>`;
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    if (!opts.sticky) wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
+    const f = wrap.querySelector('input,button.btn-primary');
+    if (f) setTimeout(() => f.focus(), 30);
+    return { el: wrap, close };
+  },
+  alert(msg, title) {
+    return new Promise(ok => {
+      const m = UI.modal(`<h3>${esc(title || 'แจ้งเตือน')}</h3><p class="pre">${esc(msg)}</p>
+        <div class="modal-actions"><button class="btn btn-primary">ตกลง</button></div>`, { sticky: true });
+      m.el.querySelector('button').onclick = () => { m.close(); ok(); };
+    });
+  },
+  confirm(msg, yes = 'ตกลง', no = 'ยกเลิก') {
+    return new Promise(ok => {
+      const m = UI.modal(`<p class="pre">${esc(msg)}</p><div class="modal-actions">
+        <button class="btn" data-v="0">${esc(no)}</button><button class="btn btn-primary" data-v="1">${esc(yes)}</button></div>`, { sticky: true });
+      m.el.querySelectorAll('button').forEach(b => b.onclick = () => { m.close(); ok(b.dataset.v === '1'); });
+    });
+  },
+  toast(msg) {
+    const t = document.createElement('div');
+    t.className = 'toast'; t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.classList.add('show'), 10);
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2600);
+  }
+};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}

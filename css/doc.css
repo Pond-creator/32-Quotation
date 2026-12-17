@@ -1,0 +1,130 @@
+/* ============================================================
+   หน้าใบเสนอราคา — ใช้ทั้งหน้ากรอกและหน้าพิมพ์ A4
+   สัดส่วนคอลัมน์ตาม Excel (A 36 · B 77 · C 25 · D 27.5 · E 37)
+   ============================================================ */
+.doc {
+  font-family: 'Sarabun', Tahoma, sans-serif;
+  color: #000;
+  font-size: 10.5pt;
+  line-height: 1.35;
+  background: #fff;
+}
+.doc table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.doc th, .doc td { padding: 2px 5px; vertical-align: middle; word-wrap: break-word; }
+.doc .center { text-align: center; }
+.doc .pre, .doc .c-desc { white-space: pre-wrap; }
+
+/* หัวเอกสาร */
+.doc-head { text-align: center; }
+.h-company, .h-line { font-weight: 700; font-size: 9.5pt; }
+.h-company { font-size: 10.5pt; }
+.h-seller { font-size: 11pt; margin: 3px 0 2px; }
+.h-title {
+  border: 1px solid #000; border-bottom: 0;
+  font-size: 14pt; padding: 3px 0;
+}
+
+/* ข้อมูลลูกค้า */
+.info { border: 1px solid #000; border-bottom: 0; }
+.info th { font-weight: 400; text-align: right; font-size: 8.5pt; line-height: 1.15; padding-right: 3px; }
+.info td { font-size: 10.5pt; }
+.info tr:first-child td, .info tr:first-child th { padding-top: 5px; }
+.info tr:last-child td, .info tr:last-child th { padding-bottom: 5px; }
+
+/* ตารางสินค้า */
+.items { border: 1px solid #000; }
+.items thead th {
+  font-weight: 400; font-size: 10.5pt; text-align: center;
+  border-left: 1px solid #000; border-top: 1px solid #000; padding: 3px 2px;
+}
+.items thead tr:first-child th { border-bottom: 0; }
+.items thead tr:nth-child(2) th { border-top: 0; }
+.items tbody td { border: 1px solid #000; vertical-align: middle; }
+.items .c-img { text-align: center; }
+.items .c-img img { max-width: 100%; max-height: 38mm; object-fit: contain; display: block; margin: 2px auto; }
+.items .code { font-size: 8.5pt; word-break: break-all; }
+.items .c-desc { vertical-align: middle; }
+.doc .c-num { text-align: right; white-space: nowrap; }
+.doc .c-num.center { text-align: center; }
+.print .items tbody tr { break-inside: avoid; page-break-inside: avoid; }
+.print .items tbody td { padding-top: 6px; padding-bottom: 6px; }
+
+/* ยอดรวม */
+.totals { break-inside: avoid; page-break-inside: avoid; }
+.totals th, .totals td { font-size: 12pt; }
+.totals th { font-weight: 400; text-align: center; border: 1px solid #000; white-space: nowrap; font-size: 11pt; }
+.totals td.c-num { border: 1px solid #000; }
+.totals td.blank { border-left: 1px solid #000; }
+.totals tr:last-child th.words-lbl { border: 0; border-left: 1px solid #000; border-bottom: 1px solid #000; text-align: left; font-weight: 400; }
+.totals tr:last-child td.words { border-bottom: 1px solid #000; font-size: 11pt; }
+.totals tr:first-child td.blank { border-top: 1px solid #000; }
+
+/* เงื่อนไข */
+.terms { margin-top: 10px; break-inside: avoid; page-break-inside: avoid; }
+.terms th { font-weight: 400; text-align: left; font-size: 10pt; padding: 0 5px; white-space: nowrap; }
+.terms td { font-size: 9.5pt; padding: 0 5px; }
+.terms tr.gap th, .terms tr.gap td { height: 9px; }
+
+/* ลายเซ็น */
+.signs { display: grid; grid-template-columns: 30% 40% 30%; margin-top: 14px; text-align: center; break-inside: avoid; page-break-inside: avoid; font-size: 10.5pt; }
+.signs .s-col { display: flex; flex-direction: column; align-items: center; min-height: 34mm; }
+.signs .s-top { margin-bottom: 4px; }
+.signs .s-name { margin-top: auto; margin-bottom: 2px; }
+.signs .s-bot { margin-top: 2px; }
+.signs .s-col:first-child .s-bot { margin-top: auto; }
+.stamp { width: 16mm; height: 16mm; border: 1px solid #888; border-radius: 50%; font-size: 6.5pt; display: flex; align-items: center; justify-content: center; color: #555; margin-top: 3px; }
+.doc-foot { text-align: center; font-size: 8.5pt; margin-top: 10px; border-top: 1px solid #000; padding-top: 3px; break-inside: avoid; }
+
+/* ============================================================
+   โหมดกรอก (edit) — ช่องที่เซลล์ต้องกรอก = ไฮไลต์ · ข้อความคงที่ = คลิกแก้ได้
+   ============================================================ */
+.doc.edit .f {
+  width: 100%; font: inherit; color: inherit;
+  background: #fff8e6; border: 1.5px solid #f0a8a8; border-radius: 3px;
+  padding: 2px 5px; outline: none; resize: none;
+}
+.doc.edit .f:focus { border-color: #d62f2f; background: #fffdf5; box-shadow: 0 0 0 2px rgba(214, 47, 47, .15); }
+.doc.edit .f.bad { border-color: #d62f2f; background: #ffecec; }
+.doc.edit .f.num { text-align: right; }
+.doc.edit .f.num.center { text-align: center; }
+.doc.edit .f.plain { text-align: center; max-width: 60%; }
+.doc.edit textarea.f { overflow: hidden; display: block; min-height: 2.2em; }
+.doc.edit .ed { outline: none; border-radius: 2px; padding: 0 2px; cursor: text; }
+.doc.edit .ed:hover { background: #eef4ff; box-shadow: inset 0 -1px 0 #93b4f0; }
+.doc.edit .ed:focus { background: #e4edff; box-shadow: 0 0 0 1.5px #5a8ae6; }
+.doc.edit .items tbody td { vertical-align: top; padding: 4px; }
+.doc.edit .c-img { position: relative; }
+.img-drop {
+  min-height: 26mm; border: 1.5px dashed #f0a8a8; background: #fff8e6; border-radius: 3px;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative;
+  font-size: 8.5pt; color: #a66; text-align: center; padding: 2px;
+}
+.img-drop:focus { outline: 2px solid #d62f2f; }
+.img-drop img { max-height: 36mm; }
+.img-x { position: absolute; top: 2px; right: 2px; border: 0; background: #d62f2f; color: #fff; border-radius: 50%; width: 20px; height: 20px; cursor: pointer; line-height: 1; }
+.f-code { margin-top: 3px; font-size: 8.5pt !important; }
+.row-tools { display: flex; gap: 3px; justify-content: center; margin-top: 4px; }
+.row-tools button { border: 1px solid #ccc; background: #fff; border-radius: 4px; cursor: pointer; font-size: 10px; padding: 2px 6px; }
+.row-tools button:hover { background: #f2f2f2; }
+.doc.edit .amt { vertical-align: middle; font-weight: 600; }
+.add-row { border: 1px solid #000; border-top: 0; padding: 6px; text-align: center; background: #fafafa; }
+.docno-wrap small { display: block; font-size: 8pt; color: #777; line-height: 1.2; margin-top: 1px; }
+
+/* ============================================================
+   พิมพ์ A4
+   ============================================================ */
+.print-area { position: fixed; left: -99999px; top: 0; width: 190mm; }   /* อยู่นอกจอ (ไม่ใช้ display:none เพราะรูปจะไม่โหลด) */
+
+@page {
+  size: A4 portrait;
+  margin: 10mm 10mm 12mm 10mm;
+  @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; }
+}
+@media print {
+  html, body { background: #fff !important; margin: 0; padding: 0; }
+  body > *:not(.print-area) { display: none !important; }
+  body.print-inline > *:not(.print-area) { display: none !important; }
+  .print-area { position: static; left: auto; width: auto; }
+  .doc { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print { display: none !important; }
+}

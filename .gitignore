@@ -1,0 +1,7 @@
+# ห้ามขึ้น GitHub — โค้ดหลังบ้าน ข้อมูลทดสอบ และคู่มือภายใน
+gas/
+_local/
+SKILL.md
+.claude/
+*.xlsx
+*.csv

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>รายการ / รายงาน — ใบเสนอราคา</title>
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="topbar" class="topbar"></header>
+<main class="page">
+  <div class="filters">
+    <select id="f-year" title="ปี"></select>
+    <select id="f-month" title="เดือน"><option value="">ทุกเดือน</option></select>
+    <select id="f-owner" title="เซลล์"><option value="">เซลล์ทุกคน</option></select>
+    <select id="f-status" title="สถานะ">
+      <option value="">ทุกสถานะ (ไม่รวมยกเลิก)</option>
+      <option value="open">รอผล</option><option value="won">ได้งาน</option>
+      <option value="lost">ไม่ได้งาน</option><option value="cancel">ยกเลิก</option>
+    </select>
+    <input type="search" id="f-q" placeholder="ค้นหา เลขที่ / ลูกค้า / เลขผู้เสียภาษี / สินค้า">
+    <button class="btn" id="b-reload" title="โหลดใหม่">🔄</button>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="tabs" id="tabs">
+    <button data-t="list" class="active">📄 รายการใบเสนอราคา</button>
+    <button data-t="cust">🏢 สรุปตามลูกค้า</button>
+    <button data-t="sales">🧑‍💼 สรุปตามเซลล์</button>
+    <button data-t="month">📅 รายเดือน</button>
+  </div>
+  <div class="panel" id="panel"></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/doc.js"></script>
+<script src="js/list.js"></script>
+</body>
+</html>

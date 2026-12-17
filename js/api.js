@@ -1,0 +1,90 @@
+// ============================================================
+//  เรียกหลังบ้าน (Apps Script) — POST text/plain เสมอ (กัน CORS preflight · ไม่ส่ง token ใน URL)
+//  ทดสอบในเครื่อง: http://localhost:xxxx/?mock=1 → ใช้ข้อมูลจำลองใน _local/mock.js (ไม่ขึ้น GitHub)
+// ============================================================
+const Api = (() => {
+  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if (isLocal && new URLSearchParams(location.search).get('mock') === '1') sessionStorage.setItem('qt_mock', '1');
+  const useMock = isLocal && sessionStorage.getItem('qt_mock') === '1';
+
+  let mockReady = null;
+  function loadMock() {
+    if (!mockReady) mockReady = new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = '_local/mock.js';
+      s.onload = ok; s.onerror = () => fail(new Error('ไม่พบ _local/mock.js'));
+      document.head.appendChild(s);
+    });
+    return mockReady;
+  }
+
+  // ---------- ตัวหมุนโหลด + ตัวเลข % วิ่ง (ให้รู้ว่าระบบยังทำงาน ไม่ค้าง) ----------
+  // % เป็นค่าประมาณ: วิ่งเร็วช่วงแรกแล้วช้าลงจนรอที่ 95% · ได้คำตอบแล้วขึ้น 100% แล้วปิด
+  let loaderEl = null, loaderCount = 0, loaderTimer = null, pct = 0;
+  function loader(on, label) {
+    if (!loaderEl) {
+      loaderEl = document.createElement('div');
+      loaderEl.className = 'app-loader';
+      loaderEl.innerHTML = '<div class="loader-box"><div class="spinner-wrap"><div class="spinner"></div><span class="pct">0%</span></div><div class="lbl"></div></div>';
+      document.body.appendChild(loaderEl);
+    }
+    const pctEl = loaderEl.querySelector('.pct');
+    if (on) {
+      loaderCount++;
+      loaderEl.querySelector('.lbl').textContent = label || 'กำลังโหลด...';
+      if (loaderCount === 1) {
+        pct = 0; pctEl.textContent = '0%';
+        loaderEl.classList.add('show');
+        clearInterval(loaderTimer);
+        loaderTimer = setInterval(() => {
+          if (pct < 95) pct += Math.max(1, Math.round((95 - pct) * 0.08));
+          pctEl.textContent = Math.min(pct, 95) + '%';
+        }, 120);
+      }
+      return;
+    }
+    loaderCount = Math.max(0, loaderCount - 1);
+    if (loaderCount) return;
+    clearInterval(loaderTimer);
+    pctEl.textContent = '100%';
+    setTimeout(() => { if (!loaderCount) loaderEl.classList.remove('show'); }, 180);
+  }
+
+  async function call(action, data = {}, opts = {}) {
+    const body = Object.assign({ action, token: Auth.token() }, data);
+    if (!opts.silent) loader(true, opts.label);
+    try {
+      let res;
+      if (useMock) {
+        await loadMock();
+        res = await window.MockAPI(JSON.parse(JSON.stringify(body)));
+      } else {
+        if (!API_URL) throw new Error('ยังไม่ได้ตั้งค่า API_URL ใน js/config.js');
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), opts.timeout || 90000);
+        let text;
+        try {
+          const r = await fetch(API_URL, {
+            method: 'POST', body: JSON.stringify(body), signal: ctrl.signal,
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+          });
+          text = await r.text();
+        } finally { clearTimeout(timer); }
+        try { res = JSON.parse(text); }
+        catch (_) { res = { success: false, message: 'เซิร์ฟเวอร์ตอบกลับผิดปกติ ลองใหม่อีกครั้ง' }; }
+      }
+      if (res.newToken) Auth.setToken(res.newToken);
+      if (res.code === 'AUTH' && !opts.keepOnAuthFail) Auth.logout(true);
+      return res;
+    } catch (e) {
+      const msg = e.name === 'AbortError'
+        ? 'Google ตอบช้าเกินไป — กด F5 โหลดหน้าใหม่ แล้วดูว่าข้อมูลบันทึกไปแล้วหรือยัง ก่อนกดซ้ำ'
+        : (e.message || 'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต');
+      return { success: false, message: msg };
+    } finally {
+      if (!opts.silent) loader(false);
+    }
+  }
+
+  return { call, useMock };
+})();
