@@ -4,6 +4,9 @@
 const ActForm = (function () {
   const TYPES = { visit: '🤝 นัดเข้าพบ', gift: '🎁 นัดมอบของขวัญ', present: '📊 นัดนำเสนอ', call: '📞 โทรติดตาม', other: '📝 อื่นๆ' };
   const ST = { plan: 'นัดไว้', done: 'ทำแล้ว', cancel: 'ยกเลิก' };
+  // ข้อความสถานะตามหัวข้อ ให้อ่านแล้วเข้าใจทันที
+  const DONE_TXT = { visit: '✅ เข้าพบแล้ว', gift: '✅ มอบของขวัญแล้ว', present: '✅ นำเสนอแล้ว', call: '✅ โทรแล้ว', other: '✅ ทำเสร็จแล้ว' };
+  const stText = (k, type) => k === 'done' ? DONE_TXT[type] || DONE_TXT.other : k === 'plan' ? '📅 นัดไว้ (ยังไม่ได้ไป)' : '❌ ยกเลิกนัด';
 
   // วว/ดด/ปปปป (ค.ศ. หรือ พ.ศ.) → yyyy-mm-dd
   function parseDate(s) {
@@ -33,16 +36,21 @@ const ActForm = (function () {
         <label>หัวข้อ<select id="a-type">${Object.keys(TYPES).map(k => `<option value="${k}"${(a.type || 'visit') === k ? ' selected' : ''}>${TYPES[k]}</option>`).join('')}</select></label>
         <label>ผู้ติดต่อ<input id="a-contact" value="${esc(a.contact || '')}" placeholder="ชื่อ / เบอร์"></label>
         <label>วันที่นัด (วว/ดด/ปปปป)<input id="a-plan" value="${Doc.dmy(a.plan_date || today())}"></label>
-        <label>สถานะ<select id="a-st">${Object.keys(ST).filter(k => !isNew || k !== 'cancel').map(k => `<option value="${k}"${st === k ? ' selected' : ''}>${ST[k]}</option>`).join('')}</select></label>
+        <label>ไปมาแล้วหรือยัง<select id="a-st">${Object.keys(ST).filter(k => !isNew || k !== 'cancel').map(k => `<option value="${k}"${st === k ? ' selected' : ''}>${stText(k, a.type || 'visit')}</option>`).join('')}</select></label>
         <label class="full">รายละเอียด / สิ่งที่จะคุย<textarea id="a-note" rows="2">${esc(a.note || '')}</textarea></label>
-        <label class="full" id="a-res-w">ผลที่ได้ / ปัญหาที่ลูกค้าแจ้ง<textarea id="a-res" rows="2" placeholder="กรอกหลังทำเสร็จ">${esc(a.result || '')}</textarea></label>
+        <label class="full" id="a-res-w">ผลที่ได้ / ปัญหาที่ลูกค้าแจ้ง<textarea id="a-res" rows="2" placeholder="เช่น ลูกค้าสนใจกระบอกน้ำ 300 ใบ / แจ้งว่าของรอบก่อนสีเพี้ยน">${esc(a.result || '')}</textarea></label>
         <label id="a-done-w">วันที่ทำจริง (วว/ดด/ปปปป)<input id="a-done" value="${a.done_date ? Doc.dmy(a.done_date) : ''}" placeholder="ว่าง = ตามวันนัด"></label>
       </div>
       <p class="err" id="a-err"></p>
       <div class="modal-actions"><button class="btn" id="a-cancel">ปิด</button><button class="btn btn-primary" id="a-ok">บันทึก</button></div>`, { cls: 'wide', sticky: true });
     const $ = id => m.el.querySelector('#' + id);
-    const sync = () => { $('a-done-w').style.display = $('a-st').value === 'done' ? '' : 'none'; };
-    $('a-st').onchange = sync; sync();
+    const sync = () => {
+      const done = $('a-st').value === 'done';
+      $('a-done-w').style.display = done ? '' : 'none';
+      $('a-res-w').style.display = done ? '' : 'none';
+      [...$('a-st').options].forEach(o => o.textContent = stText(o.value, $('a-type').value));
+    };
+    $('a-st').onchange = sync; $('a-type').onchange = sync; sync();
     $('a-cancel').onclick = m.close;
     $('a-ok').onclick = async () => {
       const plan = parseDate($('a-plan').value);

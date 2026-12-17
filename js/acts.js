@@ -62,15 +62,15 @@
     const late = rows.filter(a => a.status === 'plan' && a.plan_date < today).sort((a, b) => a.plan_date.localeCompare(b.plan_date));
     const next = rows.filter(a => a.status === 'plan' && a.plan_date >= today).sort((a, b) => a.plan_date.localeCompare(b.plan_date));
     const cnt = (arr, k) => arr.filter(a => a.type === k).length;
-    $('cards').innerHTML = ['visit', 'gift', 'present'].map(k => `<div class="card"><div class="k">${T[k]} (ทำแล้ว)</div><div class="v">${cnt(done, k)}</div><div class="s">นัดไว้ ${cnt(next, k) + cnt(late, k)}</div></div>`).join('')
+    $('cards').innerHTML = ['visit', 'gift', 'present'].map(k => `<div class="card"><div class="k">${T[k]} (ไปมาแล้ว)</div><div class="v">${cnt(done, k)}</div><div class="s">นัดไว้ ${cnt(next, k) + cnt(late, k)}</div></div>`).join('')
       + `<div class="card"><div class="k">⏰ เลยกำหนด ยังไม่บันทึกผล</div><div class="v" style="color:${late.length ? 'var(--warn)' : 'inherit'}">${late.length}</div><div class="s">📅 นัดที่จะถึง ${next.length}</div></div>`;
 
     // สรุปต่อเซลล์ × หัวข้อ
     const g = {};
     rows.forEach(a => { const c = a.sale_code || '-'; const o = g[c] || (g[c] = { plan: 0 }); if (a.status === 'done') o[a.type] = (o[a.type] || 0) + 1; else o.plan++; });
     const codes = Object.keys(g).sort();
-    let h = `<h3 class="sec">สรุปต่อเซลล์ <span class="mut">(นับที่ทำแล้วในช่วงที่เลือก)</span></h3>
-      <table class="grid"><thead><tr><th>เซลล์</th>${KEYS.map(k => `<th class="r">${T[k]}</th>`).join('')}<th class="r">รวมทำแล้ว</th><th class="r">นัดไว้</th></tr></thead><tbody>
+    let h = `<h3 class="sec">สรุปต่อเซลล์ <span class="mut">(นับครั้งที่ไปมาแล้วในช่วงที่เลือก)</span></h3>
+      <table class="grid"><thead><tr><th>เซลล์</th>${KEYS.map(k => `<th class="r">${T[k]}</th>`).join('')}<th class="r">รวมไปมาแล้ว</th><th class="r">นัดไว้</th></tr></thead><tbody>
       ${codes.map(c => { const o = g[c], tot = KEYS.reduce((s, k) => s + (o[k] || 0), 0); return `<tr><td><b>${esc(c)}</b> · ${esc(D.names[c] || '')}</td>${KEYS.map(k => `<td class="r">${o[k] || '-'}</td>`).join('')}<td class="r"><b>${tot}</b></td><td class="r">${o.plan || '-'}</td></tr>`; }).join('') || `<tr><td colspan="${KEYS.length + 3}" class="mut">ยังไม่มีรายการ — กด ➕ เพิ่มนัด หรือไปที่หน้า 🏢 ลูกค้า แล้วกด ➕ นัด ที่ลูกค้า</td></tr>`}
       </tbody></table>`;
 
@@ -82,7 +82,7 @@
         <td class="nowrap">${canEdit(a) ? (a.status === 'plan' ? `<button class="btn btn-sm btn-primary" data-done="${esc(a.id)}">✓ บันทึกผล</button> ` : '') + `<button class="btn btn-sm" data-edit="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
     if (late.length) h += `<h3 class="sec">⏰ เลยวันนัดแล้ว ยังไม่บันทึกผล (${late.length})</h3>` + table(late);
     if (next.length) h += `<h3 class="sec">📅 นัดที่จะถึง (${next.length})</h3>` + table(next);
-    if (done.length) h += `<h3 class="sec">✅ ทำแล้ว (${done.length})</h3>` + table(done.sort((a, b) => dateOf(b).localeCompare(dateOf(a))), true);
+    if (done.length) h += `<h3 class="sec">✅ ไปมาแล้ว (${done.length})</h3>` + table(done.sort((a, b) => dateOf(b).localeCompare(dateOf(a))), true);
     $('panel').innerHTML = h;
   }
 
