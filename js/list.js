@@ -11,7 +11,7 @@
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const money = Doc.money;
   const money0 = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-  let all = [], tab = 'list', sort = { list: ['doc_no', -1], cust: ['value', -1], sales: ['value', -1], month: ['key', 1] };
+  let all = [], pm = null, pmKey = null, tab = 'list', sort = { list: ['doc_no', -1], cust: ['value', -1], sales: ['value', -1], month: ['key', 1] };
 
   MONTHS.forEach((m, i) => $('f-month').insertAdjacentHTML('beforeend', `<option value="${i + 1}">${m}</option>`));
   if (user.role === 'sales') $('f-owner').style.display = 'none';
@@ -68,6 +68,79 @@
     if (tab === 'cust') drawGroup(rows, q => (q.tax_id || q.customer_name).trim(), 'ลูกค้า', q => q.customer_name, true);
     if (tab === 'sales') drawGroup(rows, q => q.owner_name, 'เซลล์', q => q.owner_name, false);
     if (tab === 'month') drawMonth(rows);
+    if (tab === 'real') drawReal(rows);
+  }
+
+  // ---------- เทียบยอดขายจริง (ดึงจากชีต Premium UP แบบอ่านอย่างเดียว) ----------
+  async function loadReal(refresh) {
+    const y = Number($('f-year').value) || 0;
+    const r = await Api.call('salesMatch', { year: y, refresh: !!refresh }, { label: 'กำลังดึงยอดขายจริงจาก Premium UP...' });
+    pm = r; pmKey = y;
+    if (tab === 'real') draw();
+  }
+
+  function drawReal(rows) {
+    const y = Number($('f-year').value) || 0;
+    if (pmKey !== y) { $('panel').innerHTML = '<div class="empty">กำลังโหลด...</div>'; loadReal(); return; }
+    if (!pm.success) { $('panel').innerHTML = `<div class="empty">${esc(pm.message)}</div>`; return; }
+    const m = $('f-month').value, o = $('f-owner').value;
+    const nameOf = c => pm.names[c] || c || 'ไม่ระบุ';
+    const sales = pm.sales.filter(s => (!m || Number(s.date.slice(5, 7)) === Number(m)) && (!o || nameOf(s.code) === o));
+    const canEdit = q => user.role === 'admin' || (user.role === 'sales' && String(q.owner_id) === String(user.id));
+    const pct = (a, b) => b ? Math.round(a * 100 / b) + '%' : '-';
+    const matched = rows.filter(q => pm.matches[q.doc_no]);
+
+    // 1) ตารางต่อเซลล์
+    const g = {};
+    const G = c => g[c] || (g[c] = { code: c, name: nameOf(c), qn: 0, qv: 0, mn: 0, mv: 0, sn: 0, sv: 0 });
+    rows.forEach(q => { const x = G(q.sale_code || ''); x.qn++; x.qv += q.subtotal; const mt = pm.matches[q.doc_no]; if (mt) { x.mn++; x.mv += mt.value; } });
+    sales.forEach(s => { const x = G(s.code); x.sn++; x.sv += s.value; });
+    const arr = Object.values(g).sort((a, b) => b.sv - a.sv || b.qv - a.qv);
+    const T = arr.reduce((t, x) => { ['qn', 'qv', 'mn', 'mv', 'sn', 'sv'].forEach(k => t[k] += x[k]); return t; }, { qn: 0, qv: 0, mn: 0, mv: 0, sn: 0, sv: 0 });
+    let h = `<h3 class="sec">สรุปต่อเซลล์ <span class="mut">(ยอดก่อน VAT · ยอดขายจริงจากชีต Premium UP)</span></h3>
+      <table class="grid"><thead><tr><th>เซลล์</th><th class="r">ใบเสนอราคา</th><th class="r">มูลค่าเสนอ</th>
+      <th class="r">ใบที่ขายได้จริง</th><th class="r">% ปิดการขาย</th><th class="r">ยอดขายจากใบเสนอราคา</th>
+      <th class="r">ยอดขายจริงทั้งหมด</th><th class="r">ออเดอร์จริง</th></tr></thead><tbody>
+      ${arr.map(x => `<tr><td>${x.code ? `<b>${esc(x.code)}</b> · ` : ''}${esc(x.name)}</td><td class="r">${x.qn}</td><td class="r">${money0(x.qv)}</td>
+        <td class="r">${x.mn}</td><td class="r"><b>${pct(x.mn, x.qn)}</b></td><td class="r">${money0(x.mv)}</td>
+        <td class="r" style="color:var(--ok)"><b>${money0(x.sv)}</b></td><td class="r">${x.sn}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td>รวม</td><td class="r">${T.qn}</td><td class="r">${money0(T.qv)}</td><td class="r">${T.mn}</td>
+      <td class="r">${pct(T.mn, T.qn)}</td><td class="r">${money0(T.mv)}</td><td class="r">${money0(T.sv)}</td><td class="r">${T.sn}</td></tr></tfoot></table>
+      <p class="mut note">ยอดขายจริงทั้งหมด = ทุกออเดอร์ในชีตยอดขาย (รวมที่ไม่ได้ออกใบเสนอราคาในระบบนี้) · ใบที่ขายได้จริง = ใบที่จับคู่กับ SO ได้ (ยืนยันแล้ว + รอยืนยัน)</p>`;
+
+    // 2) คู่ใบเสนอราคา ↔ ยอดขายจริง
+    const wait = matched.filter(q => !pm.matches[q.doc_no].confirmed), ok = matched.filter(q => pm.matches[q.doc_no].confirmed);
+    const pair = (q, confirmed) => {
+      const mt = pm.matches[q.doc_no], diff = q.subtotal ? (mt.value - q.subtotal) / q.subtotal * 100 : 0;
+      const dcol = Math.abs(diff) < 1 ? 'var(--mut)' : diff < 0 ? 'var(--warn)' : 'var(--ok)';
+      return `<tr><td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a><div class="mut">${Doc.dmy(q.doc_date)}</div></td>
+        <td>${esc(q.customer_name)}</td><td class="r">${money(q.subtotal)}</td>
+        <td class="nowrap"><b>${esc(mt.so)}</b><div class="mut">${Doc.dmy(mt.date)}</div></td><td>${esc(mt.cust)}</td>
+        <td class="r">${money(mt.value)}</td><td class="r" style="color:${dcol}">${diff > 0 ? '+' : ''}${diff.toFixed(1)}%</td>
+        <td class="nowrap">${!canEdit(q) ? '' : confirmed
+          ? `<button class="btn btn-sm" data-sale="unlink" data-doc="${esc(q.doc_no)}" title="ยกเลิกการจับคู่">↩︎</button>`
+          : `<button class="btn btn-sm btn-primary" data-sale="ok" data-doc="${esc(q.doc_no)}" data-so="${esc(mt.so)}">✓ ใช่</button>
+             <button class="btn btn-sm" data-sale="reject" data-doc="${esc(q.doc_no)}" data-so="${esc(mt.so)}">✗ ไม่ใช่</button>`}</td></tr>`;
+    };
+    const head = `<thead><tr><th>ใบเสนอราคา</th><th>ลูกค้า</th><th class="r">เสนอ (ก่อน VAT)</th><th>SO</th><th>ลูกค้าในชีตยอดขาย</th>
+      <th class="r">ขายจริง (ก่อน VAT)</th><th class="r">ต่างจากที่เสนอ</th><th></th></tr></thead>`;
+    if (wait.length) h += `<h3 class="sec">🔎 ระบบพบยอดขายที่น่าจะมาจากใบเสนอราคา — รอยืนยัน (${wait.length})</h3>
+      <table class="grid">${head}<tbody>${wait.map(q => pair(q, false)).join('')}</tbody></table>
+      <p class="mut note">จับคู่จาก: ชื่อลูกค้าตรงกัน + รหัสเซลล์ตรงกัน + ขายภายใน 180 วันหลังออกใบ · กด "ใช่" = ใบนี้เป็น "ได้งาน" และผูกกับ SO</p>`;
+    if (ok.length) h += `<h3 class="sec">✅ ยืนยันแล้ว (${ok.length})</h3><table class="grid">${head}<tbody>${ok.map(q => pair(q, true)).join('')}</tbody></table>`;
+
+    // 3) ใบที่ยังไม่พบยอดขาย เกิน 30 วัน → ควรติดตาม
+    const today = new Date().toISOString().slice(0, 10);
+    const age = q => Math.round((new Date(today) - new Date(q.doc_date)) / 86400000);
+    const follow = rows.filter(q => q.status === 'open' && !pm.matches[q.doc_no] && age(q) > 30).sort((a, b) => age(b) - age(a));
+    if (follow.length) h += `<h3 class="sec">⏳ ยังไม่พบยอดขาย เกิน 30 วัน — ควรติดตาม (${follow.length})</h3>
+      <table class="grid"><thead><tr><th>ใบเสนอราคา</th><th>ลูกค้า</th><th>ผู้ติดต่อ</th><th>เซลล์</th><th class="r">เสนอ (ก่อน VAT)</th><th class="r">ผ่านมา</th></tr></thead><tbody>
+      ${follow.map(q => `<tr><td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a><div class="mut">${Doc.dmy(q.doc_date)}</div></td>
+        <td>${esc(q.customer_name)}</td><td>${esc(q.contact || '')}${q.tel ? `<div class="mut">${esc(q.tel)}</div>` : ''}</td>
+        <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td><td class="r">${money(q.subtotal)}</td><td class="r">${age(q)} วัน</td></tr>`).join('')}
+      </tbody></table>`;
+    if (!rows.length && !sales.length) h = '<div class="empty">ไม่มีข้อมูลตามเงื่อนไขนี้</div>';
+    $('panel').innerHTML = h;
   }
 
   function sortRows(arr, key) {
@@ -163,7 +236,7 @@
   ['f-month', 'f-owner', 'f-status'].forEach(id => $(id).addEventListener('change', draw));
   $('f-q').addEventListener('input', () => { clearTimeout(draw.t); draw.t = setTimeout(draw, 200); });
   $('f-year').addEventListener('change', () => load(Number($('f-year').value)));
-  $('b-reload').onclick = () => load(Number($('f-year').value));
+  $('b-reload').onclick = async () => { await load(Number($('f-year').value)); if (tab === 'real') loadReal(true); };
 
   $('panel').addEventListener('click', e => {
     const h = e.target.closest('th[data-sort]');
@@ -172,6 +245,8 @@
       sort[tab] = [h.dataset.sort, s[0] === h.dataset.sort ? -s[1] : (['doc_no', 'doc_date', 'name', 'customer_name', 'owner_name', 'who', 'key', 'status'].includes(h.dataset.sort) ? 1 : -1)];
       draw(); return;
     }
+    const b = e.target.closest('[data-sale]');
+    if (b) { saleAction(b.dataset.sale, b.dataset.doc, b.dataset.so); return; }
     const a = e.target.closest('[data-search]');
     if (a) { e.preventDefault(); $('f-q').value = a.dataset.search; setTab('list'); }
   });
@@ -187,6 +262,15 @@
     UI.toast(`${q.doc_no} → ${ST[q.status]}`);
     draw();
   });
+
+  async function saleAction(mode, doc, so) {
+    if (mode === 'unlink' && !(await UI.confirm(`ยกเลิกการจับคู่ ${doc} กับยอดขาย? (สถานะกลับเป็น "รอผล")`))) return;
+    const r = await Api.call('confirmSale', { doc_no: doc, so: so || '', mode }, { label: 'กำลังบันทึก...' });
+    if (!r.success) { UI.alert(r.message); return; }
+    UI.toast(mode === 'ok' ? `${doc} → ได้งาน (${so})` : mode === 'reject' ? 'ไม่จับคู่นี้อีก' : 'ยกเลิกการจับคู่แล้ว');
+    await load(Number($('f-year').value));
+    await loadReal();
+  }
 
   load(new Date().getFullYear());
 })();
