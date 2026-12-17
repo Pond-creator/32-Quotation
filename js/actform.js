@@ -1,0 +1,64 @@
+// ============================================================
+//  ฟอร์มนัดหมาย / บันทึกงานเซลล์ (ใช้ร่วมหน้าลูกค้า + หน้างานเซลล์)
+// ============================================================
+const ActForm = (function () {
+  const TYPES = { visit: '🤝 นัดเข้าพบ', gift: '🎁 นัดมอบของขวัญ', present: '📊 นัดนำเสนอ', call: '📞 โทรติดตาม', other: '📝 อื่นๆ' };
+  const ST = { plan: 'นัดไว้', done: 'ทำแล้ว', cancel: 'ยกเลิก' };
+
+  // วว/ดด/ปปปป (ค.ศ. หรือ พ.ศ.) → yyyy-mm-dd
+  function parseDate(s) {
+    const m = String(s || '').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (!m) return '';
+    let d = +m[1], mo = +m[2], y = +m[3];
+    if (y < 100) y += 2000;
+    if (y > 2400) y -= 543;
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+    return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+  function today() {
+    const t = new Date();
+    return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  }
+
+  // a = รายการเดิม (แก้ไข) หรือ { customer_name, contact } (สร้างใหม่) · names = รายชื่อลูกค้าให้เลือก
+  function open(a, onSaved, names) {
+    a = a || {};
+    const isNew = !a.id;
+    const st = a.status || 'plan';
+    const m = UI.modal(`<h3>${isNew ? 'เพิ่มนัด / บันทึกงานเซลล์' : 'แก้ไขนัด'}</h3>
+      <div class="form-grid">
+        <label class="full">ลูกค้า<input id="a-cust" list="a-custs" value="${esc(a.customer_name || '')}" placeholder="ชื่อบริษัท / ลูกค้า" autocomplete="off"></label>
+        <datalist id="a-custs">${(names || []).slice(0, 3000).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+        <label>หัวข้อ<select id="a-type">${Object.keys(TYPES).map(k => `<option value="${k}"${(a.type || 'visit') === k ? ' selected' : ''}>${TYPES[k]}</option>`).join('')}</select></label>
+        <label>ผู้ติดต่อ<input id="a-contact" value="${esc(a.contact || '')}" placeholder="ชื่อ / เบอร์"></label>
+        <label>วันที่นัด (วว/ดด/ปปปป)<input id="a-plan" value="${Doc.dmy(a.plan_date || today())}"></label>
+        <label>สถานะ<select id="a-st">${Object.keys(ST).filter(k => !isNew || k !== 'cancel').map(k => `<option value="${k}"${st === k ? ' selected' : ''}>${ST[k]}</option>`).join('')}</select></label>
+        <label class="full">รายละเอียด / สิ่งที่จะคุย<textarea id="a-note" rows="2">${esc(a.note || '')}</textarea></label>
+        <label class="full" id="a-res-w">ผลที่ได้ / ปัญหาที่ลูกค้าแจ้ง<textarea id="a-res" rows="2" placeholder="กรอกหลังทำเสร็จ">${esc(a.result || '')}</textarea></label>
+        <label id="a-done-w">วันที่ทำจริง (วว/ดด/ปปปป)<input id="a-done" value="${a.done_date ? Doc.dmy(a.done_date) : ''}" placeholder="ว่าง = ตามวันนัด"></label>
+      </div>
+      <p class="err" id="a-err"></p>
+      <div class="modal-actions"><button class="btn" id="a-cancel">ปิด</button><button class="btn btn-primary" id="a-ok">บันทึก</button></div>`, { cls: 'wide', sticky: true });
+    const $ = id => m.el.querySelector('#' + id);
+    const sync = () => { $('a-done-w').style.display = $('a-st').value === 'done' ? '' : 'none'; };
+    $('a-st').onchange = sync; sync();
+    $('a-cancel').onclick = m.close;
+    $('a-ok').onclick = async () => {
+      const plan = parseDate($('a-plan').value);
+      const done = $('a-done').value.trim() ? parseDate($('a-done').value) : '';
+      if (!$('a-cust').value.trim()) { $('a-err').textContent = 'กรอกชื่อลูกค้า'; return; }
+      if (!plan) { $('a-err').textContent = 'วันที่นัดไม่ถูกต้อง ใช้แบบ วว/ดด/ปปปป เช่น 05/01/2027'; return; }
+      if ($('a-done').value.trim() && !done) { $('a-err').textContent = 'วันที่ทำจริงไม่ถูกต้อง'; return; }
+      if ($('a-st').value === 'cancel' && !(await UI.confirm('ยกเลิกนัดนี้? (จะหายจากรายการ)'))) return;
+      const r = await Api.call('saveAct', { act: { id: a.id || '', type: $('a-type').value, customer_name: $('a-cust').value.trim(),
+        contact: $('a-contact').value, plan_date: plan, done_date: done, status: $('a-st').value,
+        note: $('a-note').value, result: $('a-res').value } }, { label: 'กำลังบันทึก...' });
+      if (!r.success) { $('a-err').textContent = r.message; return; }
+      m.close();
+      UI.toast('บันทึกแล้ว');
+      if (onSaved) onSaved();
+    };
+  }
+  return { TYPES, ST, open, parseDate, today };
+})();

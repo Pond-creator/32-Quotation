@@ -28,7 +28,7 @@ h1, h2, h3 { margin: 0 0 10px; }
 .topbar { display: flex; align-items: center; gap: 18px; padding: 0 18px; height: 54px; background: #18284a; color: #fff; position: sticky; top: 0; z-index: 50; }
 .topbar .brand { font-weight: 700; font-size: 17px; white-space: nowrap; }
 .topbar .brand small { font-weight: 400; opacity: .7; font-size: 12px; }
-.topbar nav { display: flex; gap: 4px; flex: 1; }
+.topbar nav { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .topbar nav a { color: #cfd8ee; text-decoration: none; padding: 7px 12px; border-radius: 7px; font-size: 15px; white-space: nowrap; }
 .topbar nav a:hover { background: rgba(255,255,255,.08); color: #fff; }
 .topbar nav a.active { background: rgba(255,255,255,.16); color: #fff; }
@@ -140,3 +140,11 @@ p.note { font-size: 12.5px; margin: 6px 2px 0; }
 .vat-sw .btn { border-radius: 0; }
 .vat-sw .btn:first-child { border-radius: 8px 0 0 8px; }
 .vat-sw .btn:last-child { border-radius: 0 8px 8px 0; }
+
+/* ลูกค้า / งานเซลล์ (เฟส 3) */
+h4.sec4 { font-size: 15px; margin: 14px 0 4px; }
+.notes { background: #f6f8fc; border-radius: 8px; padding: 8px 10px; font-size: 13.5px; max-height: 160px; overflow: auto; }
+.notes div + div { margin-top: 4px; }
+td.pre-wrap { white-space: pre-wrap; max-width: 360px; }
+.modal textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+@media (max-width: 1150px) { .topbar .brand small, .topbar .me small { display: none; } .topbar nav a { padding: 7px 8px; font-size: 14px; } }

@@ -51,6 +51,7 @@
       <label>บรรทัดผู้ขายในใบเสนอราคา<input id="m-seller" value="${esc(u.seller_line || '')}" placeholder="ผู้ขาย คุณศุภดนัย"></label>
       <label>อีเมล<input id="m-email" value="${esc(u.email || '')}"></label>
       <label>เบอร์โทร<input id="m-phone" value="${esc(u.phone || '')}"></label>
+      <label class="full">ชื่อเล่นในชีต PM-INFO (คอลัมน์ Sale · หลายชื่อคั่นด้วย ,)<input id="m-nick" value="${esc(u.nickname || '')}" placeholder="เช่น หญิง หรือ พี่แป๊ะ, แป๊ะ"></label>
       <label>บทบาท<select id="m-role">${['sales', 'view', 'admin'].map(r => `<option value="${r}"${(u.role || 'sales') === r ? ' selected' : ''}>${Auth.roleName(r)}</option>`).join('')}</select></label>
       <label>${isNew ? 'รหัสผ่าน (อย่างน้อย 8 ตัว)' : 'รหัสผ่านใหม่ (ว่าง = ไม่เปลี่ยน)'}<input id="m-pw" type="text" autocomplete="off"></label>
       ${isNew ? '' : `<label class="full" style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input id="m-active" type="checkbox" style="width:auto;margin:0"${u.active ? ' checked' : ''}${u.id === me.id ? ' disabled' : ''}> ใช้งานอยู่</label>`}
@@ -69,7 +70,7 @@
     m.el.querySelector('#m-ok').onclick = async () => {
       const a = m.el.querySelector('#m-active');
       const r = await Api.call('saveUser', { user: { id: u.id, username: v('m-username'), name: v('m-name'), sale_code: (v('m-code') || '').trim().toUpperCase(), seller_line: v('m-seller'),
-        email: v('m-email'), phone: v('m-phone'), role: v('m-role'), password: v('m-pw'), active: a ? a.checked : true } }, { label: 'กำลังบันทึกผู้ใช้...' });
+        email: v('m-email'), phone: v('m-phone'), nickname: v('m-nick'), role: v('m-role'), password: v('m-pw'), active: a ? a.checked : true } }, { label: 'กำลังบันทึกผู้ใช้...' });
       if (!r.success) { m.el.querySelector('#m-err').textContent = r.message; return; }
       users = r.users; draw(); m.close(); UI.toast('บันทึกแล้ว');
     };

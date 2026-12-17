@@ -34,6 +34,8 @@ const Auth = (() => {
     const links = [];
     if (u.role !== 'view') links.push(['quote.html', '➕ ออกใบเสนอราคา']);
     links.push(['list.html', '📋 รายการ / รายงาน']);
+    links.push(['customers.html', '🏢 ลูกค้า']);
+    links.push(['acts.html', '📅 งานเซลล์']);
     if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);
     bar.innerHTML = `
       <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}</div>
