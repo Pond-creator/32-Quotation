@@ -99,22 +99,26 @@
 
     // 1) ตารางต่อเซลล์
     const g = {};
-    const G = c => g[c] || (g[c] = { code: c, name: nameOf(c), qn: 0, qv: 0, mn: 0, mv: 0, sn: 0, sv: 0 });
-    rows.forEach(q => { const x = G(q.sale_code || ''); x.qn++; x.qv += QV(q); const mt = pm.matches[q.doc_no]; if (mt) { x.mn++; x.mv += MV(mt); } });
+    const RP = pm.repeats || {};
+    const RV = r => vat ? ((bySo[r.so] && bySo[r.so].total) || r.value * 1.07) : r.value;
+    const G = c => g[c] || (g[c] = { code: c, name: nameOf(c), qn: 0, qv: 0, mn: 0, mv: 0, rn: 0, rv: 0, sn: 0, sv: 0 });
+    rows.forEach(q => { const x = G(q.sale_code || ''); x.qn++; x.qv += QV(q); const mt = pm.matches[q.doc_no]; if (mt) { x.mn++; x.mv += MV(mt); }
+      (RP[q.doc_no] || []).forEach(r => { x.rn++; x.rv += RV(r); }); });
     sales.forEach(s => { const x = G(s.code); x.sn++; x.sv += SV(s); });
     const arr = Object.values(g).sort((a, b) => b.sv - a.sv || b.qv - a.qv);
-    const T = arr.reduce((t, x) => { ['qn', 'qv', 'mn', 'mv', 'sn', 'sv'].forEach(k => t[k] += x[k]); return t; }, { qn: 0, qv: 0, mn: 0, mv: 0, sn: 0, sv: 0 });
+    const T = arr.reduce((t, x) => { ['qn', 'qv', 'mn', 'mv', 'rn', 'rv', 'sn', 'sv'].forEach(k => t[k] += x[k]); return t; }, { qn: 0, qv: 0, mn: 0, mv: 0, rn: 0, rv: 0, sn: 0, sv: 0 });
     let h = `<div class="vat-sw"><button class="btn btn-sm${vat ? '' : ' btn-primary'}" data-vat="0">ก่อน VAT</button><button class="btn btn-sm${vat ? ' btn-primary' : ''}" data-vat="1">รวม VAT</button></div>
       <h3 class="sec">สรุปต่อเซลล์ <span class="mut">(ยอด${vtxt} · ยอดขายจริงจากชีต Premium UP)</span></h3>
       <table class="grid"><thead><tr><th>เซลล์</th><th class="r">ใบเสนอราคา</th><th class="r">มูลค่าเสนอ</th>
-      <th class="r">ใบที่ขายได้จริง</th><th class="r">% ปิดการขาย</th><th class="r">ยอดขายจากใบเสนอราคา</th>
+      <th class="r">ใบที่ขายได้จริง</th><th class="r">% ปิดการขาย</th><th class="r">ยอดขายจากใบเสนอราคา</th><th class="r">+ สั่งซ้ำ</th><th class="r">รวมยอดจากลูกค้าที่มีใบ</th>
       <th class="r">ยอดขายจริงทั้งหมด</th><th class="r">ออเดอร์จริง</th></tr></thead><tbody>
       ${arr.map(x => `<tr><td>${x.code ? `<b>${esc(x.code)}</b> · ` : ''}${esc(x.name)}</td><td class="r">${x.qn}</td><td class="r">${money0(x.qv)}</td>
-        <td class="r">${x.mn}</td><td class="r"><b>${pct(x.mn, x.qn)}</b></td><td class="r">${money0(x.mv)}</td>
+        <td class="r">${x.mn}</td><td class="r"><b>${pct(x.mn, x.qn)}</b></td><td class="r">${money0(x.mv)}</td><td class="r">${x.rn ? money0(x.rv) + ` <span class="mut">(${x.rn})</span>` : '-'}</td>
+        <td class="r"><b>${money0(x.mv + x.rv)}</b> <span class="mut">${pct(x.mv + x.rv, x.sv)}</span></td>
         <td class="r" style="color:var(--ok)"><b>${money0(x.sv)}</b></td><td class="r">${x.sn}</td></tr>`).join('')}
       </tbody><tfoot><tr><td>รวม</td><td class="r">${T.qn}</td><td class="r">${money0(T.qv)}</td><td class="r">${T.mn}</td>
-      <td class="r">${pct(T.mn, T.qn)}</td><td class="r">${money0(T.mv)}</td><td class="r">${money0(T.sv)}</td><td class="r">${T.sn}</td></tr></tfoot></table>
-      <p class="mut note">ยอดขายจริงทั้งหมด = ทุกออเดอร์ในชีตยอดขาย (รวมที่ไม่ได้ออกใบเสนอราคาในระบบนี้) · ใบที่ขายได้จริง = ใบที่จับคู่กับ SO ได้ (ยืนยันแล้ว + รอยืนยัน)</p>`;
+      <td class="r">${pct(T.mn, T.qn)}</td><td class="r">${money0(T.mv)}</td><td class="r">${money0(T.rv)}</td><td class="r">${money0(T.mv + T.rv)} <span class="mut">${pct(T.mv + T.rv, T.sv)}</span></td><td class="r">${money0(T.sv)}</td><td class="r">${T.sn}</td></tr></tfoot></table>
+      <p class="mut note">ยอดขายจริงทั้งหมด = ทุกออเดอร์ในชีตยอดขาย (รวมที่ไม่ได้ออกใบเสนอราคาในระบบนี้) · ใบที่ขายได้จริง = ใบที่จับคู่กับ SO ได้ (ยืนยันแล้ว + รอยืนยัน) · สั่งซ้ำ = SO อื่นของลูกค้า+เซลล์เดียวกัน ที่ขายภายใน 365 วันหลังออกใบ (นับเข้ากับใบล่าสุด) · 1 SO นับครั้งเดียว ไม่ซ้ำ</p>`;
 
     // 2) คู่ใบเสนอราคา ↔ ยอดขายจริง
     const wait = matched.filter(q => !pm.matches[q.doc_no].confirmed), ok = matched.filter(q => pm.matches[q.doc_no].confirmed);
@@ -135,12 +139,18 @@
     if (wait.length) h += `<h3 class="sec">🔎 ระบบพบยอดขายที่น่าจะมาจากใบเสนอราคา — รอยืนยัน (${wait.length})</h3>
       <table class="grid">${head}<tbody>${wait.map(q => pair(q, false)).join('')}</tbody></table>
       <p class="mut note">จับคู่จาก: ชื่อลูกค้าตรงกัน + รหัสเซลล์ตรงกัน + ขายภายใน 180 วันหลังออกใบ · กด "ใช่" = ใบนี้เป็น "ได้งาน" และผูกกับ SO</p>`;
+    const rq = rows.filter(q => RP[q.doc_no]);
+    if (rq.length) h += `<h3 class="sec">🔁 ลูกค้าสั่งซ้ำ (${rq.reduce((n, q) => n + RP[q.doc_no].length, 0)} SO)</h3>
+      <table class="grid"><thead><tr><th>ใบเสนอราคาล่าสุด</th><th>ลูกค้า</th><th>SO ที่สั่งซ้ำ</th><th class="r">ยอดรวม (${vtxt})</th></tr></thead><tbody>
+      ${rq.map(q => `<tr><td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a><div class="mut">${Doc.dmy(q.doc_date)}</div></td>
+        <td>${esc(q.customer_name)}</td><td>${RP[q.doc_no].map(r => `${esc(r.so)} <span class="mut">${Doc.dmy(r.date)} · ${money0(RV(r))}</span>`).join('<br>')}</td>
+        <td class="r"><b>${money0(RP[q.doc_no].reduce((t, r) => t + RV(r), 0))}</b></td></tr>`).join('')}</tbody></table>`;
     if (ok.length) h += `<h3 class="sec">✅ ยืนยันแล้ว (${ok.length})</h3><table class="grid">${head}<tbody>${ok.map(q => pair(q, true)).join('')}</tbody></table>`;
 
     // 3) ใบที่ยังไม่พบยอดขาย เกิน 30 วัน → ควรติดตาม
     const today = new Date().toISOString().slice(0, 10);
     const age = q => Math.round((new Date(today) - new Date(q.doc_date)) / 86400000);
-    const follow = rows.filter(q => q.status === 'open' && !pm.matches[q.doc_no] && age(q) > 30).sort((a, b) => age(b) - age(a));
+    const follow = rows.filter(q => q.status === 'open' && !pm.matches[q.doc_no] && !RP[q.doc_no] && age(q) > 30).sort((a, b) => age(b) - age(a));
     if (follow.length) h += `<h3 class="sec">⏳ ยังไม่พบยอดขาย เกิน 30 วัน — ควรติดตาม (${follow.length})</h3>
       <table class="grid"><thead><tr><th>ใบเสนอราคา</th><th>ลูกค้า</th><th>ผู้ติดต่อ</th><th>เซลล์</th><th class="r">เสนอ (${vtxt})</th><th class="r">ผ่านมา</th></tr></thead><tbody>
       ${follow.map(q => `<tr><td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a><div class="mut">${Doc.dmy(q.doc_date)}</div></td>
