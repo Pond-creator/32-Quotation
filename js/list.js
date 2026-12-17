@@ -152,13 +152,17 @@
     const age = q => Math.round((new Date(today) - new Date(q.doc_date)) / 86400000);
     const follow = rows.filter(q => q.status === 'open' && !pm.matches[q.doc_no] && !RP[q.doc_no] && age(q) > 30).sort((a, b) => age(b) - age(a));
     if (follow.length) h += `<h3 class="sec">⏳ ยังไม่พบยอดขาย เกิน 30 วัน — ควรติดตาม (${follow.length})</h3>
-      <table class="grid"><thead><tr><th>ใบเสนอราคา</th><th>ลูกค้า</th><th>ผู้ติดต่อ</th><th>เซลล์</th><th class="r">เสนอ (${vtxt})</th><th class="r">ผ่านมา</th></tr></thead><tbody>
+      <table class="grid"><thead><tr><th>ใบเสนอราคา</th><th>ลูกค้า</th><th>ผู้ติดต่อ</th><th>เซลล์</th><th class="r">เสนอ (${vtxt})</th><th class="r">ผ่านมา</th><th></th></tr></thead><tbody>
       ${follow.map(q => `<tr><td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a><div class="mut">${Doc.dmy(q.doc_date)}</div></td>
         <td>${esc(q.customer_name)}</td><td>${esc(q.contact || '')}${q.tel ? `<div class="mut">${esc(q.tel)}</div>` : ''}</td>
-        <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td><td class="r">${money(QV(q))}</td><td class="r">${age(q)} วัน</td></tr>`).join('')}
+        <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td><td class="r">${money(QV(q))}</td><td class="r">${age(q)} วัน</td>
+        <td>${canEdit(q) ? `<button class="btn btn-sm" data-linkso="${esc(q.doc_no)}" data-code="${esc(q.sale_code || '')}">🔗 ใส่ SO</button>` : ''}</td></tr>`).join('')}
       </tbody></table>`;
     if (!rows.length && !sales.length) h = '<div class="empty">ไม่มีข้อมูลตามเงื่อนไขนี้</div>';
     $('panel').innerHTML = h;
+    $('panel').querySelectorAll('[data-linkso]').forEach(b => b.onclick = async () => {
+      if (await UI.linkSO(b.dataset.linkso, '', b.dataset.code)) { await load(Number($('f-year').value)); await loadReal(); }
+    });
   }
 
   function sortRows(arr, key) {

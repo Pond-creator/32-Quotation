@@ -99,6 +99,37 @@ const UI = {
       m.el.querySelectorAll('button').forEach(b => b.onclick = () => { m.close(); ok(b.dataset.v === '1'); });
     });
   },
+  // เซลล์ใส่เลข SO เอง → ระบบตรวจกับชีต Premium แล้วผูกยอดจริงให้ · onDone(r) เมื่อสำเร็จ
+  linkSO(doc, current, code) {
+    const norm = v => {
+      const m = String(v || '').trim().toUpperCase().replace(/\s+/g, '').match(/^(\d{2})-?([A-Z]{2,4})-?(\d{1,4})$/);
+      return m ? `${m[1]}-${m[2]}-${('00' + Number(m[3])).slice(-3)}` : String(v || '').trim().toUpperCase();
+    };
+    return new Promise(done => {
+      const m = UI.modal(`<h3>🔗 ผูกใบ ${esc(doc)} กับเลข SO</h3>
+        ${current ? `<p>ผูกอยู่กับ <b>${esc(current)}</b></p>` : ''}
+        <label>เลข SO จากชีตยอดขาย<input id="so-in" placeholder="เช่น 26-NT-005" value="${esc(current || '')}"></label>
+        <p class="mut note">พิมพ์ 26NT5 ก็ได้ ระบบจัดรูปให้ · ระบบดึงยอดขายจริงจากชีต Premium มาให้เอง</p>
+        <div class="modal-actions">${current ? '<button class="btn" data-a="unlink">↩︎ ยกเลิกการผูก</button>' : ''}
+          <button class="btn" data-a="x">ปิด</button><button class="btn btn-primary" data-a="ok">บันทึก</button></div>`, { sticky: true });
+      const inp = m.el.querySelector('#so-in');
+      inp.onblur = () => { inp.value = norm(inp.value); };
+      m.el.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+        const a = b.dataset.a;
+        if (a === 'x') { m.close(); return done(null); }
+        const so = norm(inp.value);
+        if (a === 'ok' && !so) return UI.alert('กรุณาใส่เลข SO');
+        const sc = (so.match(/^\d{2}-([A-Z]{2,4})-/) || [])[1];
+        if (a === 'ok' && code && sc && sc !== String(code).toUpperCase()
+            && !(await UI.confirm(`SO ${so} เป็นของเซลล์ ${sc} แต่ใบนี้เป็นของ ${code}\nผูกต่อไหม?`, 'ผูกต่อ'))) return;
+        const r = await Api.call('confirmSale', { doc_no: doc, so: a === 'ok' ? so : '', mode: a }, { label: 'กำลังตรวจกับชีตยอดขาย...' });
+        if (!r.success) return UI.alert(r.message);
+        m.close();
+        UI.toast(a === 'ok' ? `ผูก ${so} แล้ว · ยอดจริง ${Number(r.sale.value).toLocaleString('th-TH')} บาท (ก่อน VAT)` : 'ยกเลิกการผูกแล้ว');
+        done(a === 'ok' ? { so, sale: r.sale } : { so: '' });
+      });
+    });
+  },
   toast(msg) {
     const t = document.createElement('div');
     t.className = 'toast'; t.textContent = msg;
