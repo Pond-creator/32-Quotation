@@ -7,20 +7,20 @@
 <title>ผู้ใช้ — ใบเสนอราคา</title>
 <link rel="icon" href="favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261217f">
+<link rel="stylesheet" href="css/style.css?v=20261217g">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
 <main class="page">
-  <div class="filters"><h2 style="margin:0;flex:1">ผู้ใช้งาน</h2><button class="btn btn-primary" id="b-add">➕ เพิ่มผู้ใช้</button></div>
+  <div class="filters"><h2 style="margin:0;flex:1">ผู้ใช้งาน</h2><button class="btn" id="b-import" title="นำเข้าใบเสนอราคาเก่าจากไฟล์ที่ Claude เตรียมให้">📥 นำเข้าใบเก่า</button><input type="file" id="f-import" accept=".json" hidden><button class="btn btn-primary" id="b-add">➕ เพิ่มผู้ใช้</button></div>
   <div class="panel" style="border-top:1px solid var(--line);border-radius:12px" id="panel"></div>
   <p class="mut" style="color:var(--mut);font-size:14px">เลขเอกสาร = QT + รหัสเซลล์ + ปี + ลำดับ 4 หลัก (เช่น QTNT20260001) · เซลล์แต่ละคนรันลำดับของตัวเอง ไม่ทับกัน · ผู้ดูแลถ้าจะออกใบเองต้องตั้งรหัสด้วย<br>
   เซลล์ =ออกใบเสนอราคาและเห็นเฉพาะใบของตัวเอง · ดูอย่างเดียว = เห็นทุกใบแต่แก้ไม่ได้ · ผู้ดูแล = ทำได้ทุกอย่าง<br>
   ปิดใช้งาน = เข้าระบบไม่ได้ทันที (ข้อมูลเดิมยังอยู่ครบ)</p>
 </main>
-<script src="js/config.js?v=20261217f"></script>
-<script src="js/api.js?v=20261217f"></script>
-<script src="js/auth.js?v=20261217f"></script>
+<script src="js/config.js?v=20261217g"></script>
+<script src="js/api.js?v=20261217g"></script>
+<script src="js/auth.js?v=20261217g"></script>
 <script>
 (async function () {
   const me = Auth.require(['admin']);
@@ -76,6 +76,27 @@
     };
   }
   document.getElementById('b-add').onclick = () => edit({});
+
+  // นำเข้าใบเสนอราคาเก่า: เลือกไฟล์ .json → ดูสรุป → ส่งทีละ 100 ใบ (เลขที่มีแล้วจะข้าม กดซ้ำได้)
+  const fin = document.getElementById('f-import');
+  document.getElementById('b-import').onclick = () => { fin.value = ''; fin.click(); };
+  fin.onchange = async () => {
+    let d;
+    try { d = JSON.parse(await fin.files[0].text()); } catch (e) { return UI.alert('อ่านไฟล์ไม่ได้'); }
+    if (!d || d.kind !== 'qt-import' || !Array.isArray(d.quotes)) return UI.alert('ไฟล์นี้ไม่ใช่ไฟล์นำเข้าใบเสนอราคา');
+    const qs = d.quotes, by = {};
+    qs.forEach(q => { const x = by[q.sale_code] || (by[q.sale_code] = { n: 0, v: 0 }); x.n++; x.v += Number(q.subtotal) || 0; });
+    const lines = Object.keys(by).sort().map(c => `${c}: ${by[c].n} ใบ · ${Math.round(by[c].v).toLocaleString('th-TH')} บาท`).join('\n');
+    if (!await UI.confirm(`นำเข้าใบเสนอราคาปี ${d.year || ''} ทั้งหมด ${qs.length} ใบ\n\n${lines}\n\nใบที่มีเลขนี้ในระบบแล้วจะข้าม (ไม่ซ้ำ)`, 'นำเข้า')) return;
+    let added = 0, skipped = 0, bad = [];
+    for (let i = 0; i < qs.length; i += 100) {
+      const part = qs.slice(i, i + 100).map(q => { const c = Object.assign({}, q); delete c._src; return c; });
+      const r = await Api.call('importQuotes', { quotes: part }, { label: `กำลังนำเข้า ${Math.min(i + 100, qs.length)}/${qs.length} ใบ...` });
+      if (!r.success) return UI.alert(`หยุดที่ใบที่ ${i + 1}: ${r.message}\nนำเข้าไปแล้ว ${added} ใบ — กดนำเข้าซ้ำได้ ระบบจะข้ามใบที่มีแล้ว`);
+      added += r.added; skipped += r.skipped; bad = bad.concat(r.bad || []);
+    }
+    UI.alert(`นำเข้าแล้ว ${added} ใบ${skipped ? ` · ข้าม ${skipped} ใบ (มีในระบบแล้ว)` : ''}${bad.length ? `\nข้อมูลไม่ครบ ${bad.length} ใบ: ${bad.slice(0, 10).join(', ')}` : ''}\n\nดูผลแมตยอดขายที่ 📋 รายงาน → 💰 เทียบยอดขายจริง`, 'เสร็จแล้ว');
+  };
   panel.addEventListener('click', e => { if (e.target.dataset.i) edit(users[+e.target.dataset.i]); });
   load();
 })();
