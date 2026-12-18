@@ -17,7 +17,11 @@
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     D = r;
     const codes = [...new Set(D.customers.flatMap(c => c.codes))].sort();
-    $('f-code').innerHTML = '<option value="">เซลล์ทุกคน</option>' + codes.map(c => `<option value="${c}">${c} · ${esc(D.names[c] || '')}</option>`).join('') + '<option value="-">ไม่ระบุเซลล์</option>';
+    // เซลล์ที่ยังไม่มีชื่อในระบบ (เซลล์เก่า) รวมไว้ตัวเลือกเดียว — ลูกค้าของเขายังนับอยู่ใน "เซลล์ทุกคน"
+    const named = codes.filter(c => D.names[c]), old = codes.filter(c => !D.names[c]);
+    D.oldCodes = old;
+    $('f-code').innerHTML = '<option value="">เซลล์ทุกคน</option>' + named.map(c => `<option value="${c}">${c} · ${esc(D.names[c])}</option>`).join('')
+      + (old.length ? `<option value="old">เซลล์เก่า (${old.join(', ')})</option>` : '') + '<option value="-">ไม่ระบุเซลล์</option>';
     draw();
   }
 
@@ -36,7 +40,8 @@
       if (g === 'quoted' && (c.buy || !c.qt)) return false;
       if (g === 'nocare' && !(c.buy && daysAgo(c.act && c.act.lastDone) > 90 && !(c.act && c.act.next))) return false;
       if (g === 'planned' && !(c.act && c.act.next)) return false;
-      if (code === '-' ? c.codes.length : code && !c.codes.includes(code)) return false;
+      if (code === 'old') { if (!c.codes.some(x => D.oldCodes.includes(x))) return false; }
+      else if (code === '-' ? c.codes.length : code && !c.codes.includes(code)) return false;
       if (words.length) {
         const L = c.lead || {};
         const hay = [c.name, L.line, L.contact, L.product, L.biz, (L.notes || []).map(n => n.t).join(' ')].join(' ').toLowerCase();
