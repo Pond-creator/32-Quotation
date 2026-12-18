@@ -22,7 +22,10 @@
     D.oldCodes = old;
     const ys = new Set();
     D.customers.forEach(c => [c.buy, c.lead, c.qt, c.act].forEach(x => x && x.ym && Object.keys(x.ym).forEach(k => /^\d{4}/.test(k) && ys.add(k.slice(0, 4)))));
-    const ky = $('f-year').value;
+    // เปิดหน้าครั้งแรก → เริ่มที่ปีปัจจุบัน (ไม่มีข้อมูลปีนี้ → ปีล่าสุดที่มี) · เลือก "ทุกปี" เองได้
+    const yl = [...ys].sort().reverse(), cy = String(new Date().getFullYear());
+    const ky = load.done ? $('f-year').value : (yl.includes(cy) ? cy : (yl[0] || ''));
+    load.done = true;
     $('f-year').innerHTML = '<option value="">ทุกปี</option>' + [...ys].sort().reverse().map(y => `<option value="${y}">ปี ${y}</option>`).join('');
     $('f-year').value = ky;
     $('f-month').disabled = !$('f-year').value;
