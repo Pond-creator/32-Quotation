@@ -8,7 +8,7 @@
   const $ = id => document.getElementById(id);
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const T = ActForm.TYPES, KEYS = Object.keys(T);
-  let D = null, names = [];
+  let D = null, names = [], onlyPlan = false;   // onlyPlan = กดการ์ดเลยกำหนด → ดูเฉพาะนัดที่ยังไม่ได้ไป
 
   MONTHS.forEach((m, i) => $('f-month').insertAdjacentHTML('beforeend', `<option value="${i + 1}">${m}</option>`));
   KEYS.forEach(k => $('f-type').insertAdjacentHTML('beforeend', `<option value="${k}">${T[k]}</option>`));
@@ -42,7 +42,7 @@
   }
 
   const dateOf = a => a.status === 'done' ? (a.done_date || a.plan_date) : a.plan_date;
-  function filtered() {
+  function filtered(allTypes) {   // allTypes = ไม่กรองหัวข้อ (ใช้นับตัวเลขบนการ์ด ให้การ์ดอื่นไม่กลายเป็น 0)
     const y = +$('f-year').value, m = +$('f-month').value, c = $('f-code').value, t = $('f-type').value;
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return D.acts.filter(a => {
@@ -50,7 +50,7 @@
       if (y && +d.slice(0, 4) !== y) return false;
       if (m && +d.slice(5, 7) !== m) return false;
       if (c && a.sale_code !== c) return false;
-      if (t && a.type !== t) return false;
+      if (t && !allTypes && a.type !== t) return false;
       if (words.length) { const hay = [a.customer_name, a.contact, a.note, a.result, a.owner_name].join(' ').toLowerCase(); if (!words.every(w => hay.includes(w))) return false; }
       return true;
     });
@@ -98,9 +98,12 @@
     const done = rows.filter(a => a.status === 'done');
     const late = rows.filter(a => a.status === 'plan' && a.plan_date < today).sort((a, b) => a.plan_date.localeCompare(b.plan_date));
     const next = rows.filter(a => a.status === 'plan' && a.plan_date >= today).sort((a, b) => a.plan_date.localeCompare(b.plan_date));
-    const cnt = (arr, k) => arr.filter(a => a.type === k).length;
-    $('cards').innerHTML = ['visit', 'gift', 'present'].map(k => `<div class="card"><div class="k">${T[k]} (ไปมาแล้ว)</div><div class="v">${cnt(done, k)}</div><div class="s">นัดไว้ ${cnt(next, k) + cnt(late, k)}</div></div>`).join('')
-      + `<div class="card"><div class="k">⏰ เลยกำหนด ยังไม่บันทึกผล</div><div class="v" style="color:${late.length ? 'var(--warn)' : 'inherit'}">${late.length}</div><div class="s">📅 นัดที่จะถึง ${next.length}</div></div>`;
+    const all = filtered(true);
+    const lateN = all.filter(a => a.status === 'plan' && a.plan_date < today).length, nextN = all.filter(a => a.status === 'plan' && a.plan_date >= today).length;
+    const cnt = (st, k) => all.filter(a => a.type === k && (st === 'done' ? a.status === 'done' : a.status === 'plan')).length;
+    const ft = $('f-type').value;
+    $('cards').innerHTML = ['visit', 'gift', 'present'].map(k => `<div class="card pick${ft === k ? ' on' : ''}" data-g="${k}" title="กดเพื่อดูเฉพาะหัวข้อนี้ (กดอีกครั้ง = ทั้งหมด)"><div class="k">${T[k]} (ไปมาแล้ว)</div><div class="v">${cnt('done', k)}</div><div class="s">นัดไว้ ${cnt('plan', k)}</div></div>`).join('')
+      + `<div class="card pick${onlyPlan ? ' on' : ''}" data-g="plan" title="กดเพื่อดูเฉพาะนัดที่ยังไม่ได้ไป (กดอีกครั้ง = ทั้งหมด)"><div class="k">⏰ เลยกำหนด ยังไม่บันทึกผล</div><div class="v" style="color:${lateN ? 'var(--warn)' : 'inherit'}">${lateN}</div><div class="s">📅 นัดที่จะถึง ${nextN}</div></div>`;
 
     // สรุปต่อเซลล์ × หัวข้อ
     const g = {};
@@ -128,7 +131,8 @@
         <td class="nowrap">${canEdit(a) ? (a.status === 'plan' ? `<button class="btn btn-sm btn-primary" data-done="${esc(a.id)}">✓ บันทึกผล</button> <button class="btn btn-sm" data-resched="${esc(a.id)}">📅 เลื่อนนัด</button> ` : '') + `<button class="btn btn-sm" data-edit="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
     if (late.length) h += `<h3 class="sec">⏰ เลยวันนัดแล้ว ยังไม่บันทึกผล (${late.length})</h3>` + table(late);
     if (next.length) h += `<h3 class="sec">📅 นัดที่จะถึง (${next.length})</h3>` + table(next);
-    if (done.length) h += `<h3 class="sec">✅ ไปมาแล้ว (${done.length})</h3>` + table(done.sort((a, b) => dateOf(b).localeCompare(dateOf(a))), true);
+    if (onlyPlan && !late.length && !next.length) h += '<div class="empty">ไม่มีนัดที่ยังไม่ได้ไป 👍</div>';
+    if (done.length && !onlyPlan) h += `<h3 class="sec">✅ ไปมาแล้ว (${done.length})</h3>` + table(done.sort((a, b) => dateOf(b).localeCompare(dateOf(a))), true);
     $('panel').innerHTML = h;
   }
 
@@ -139,6 +143,15 @@
     if (b.dataset.resched) return resched(a);
     if (b.dataset.hist) return showHist(a);
     ActForm.open(b.dataset.done ? Object.assign({}, a, { status: 'done', done_date: a.plan_date }) : a, load, await allNames());
+  });
+  // การ์ดด้านบน = ปุ่มกรอง (หัวข้อ / เฉพาะนัดที่ยังไม่ได้ไป) · กดซ้ำ = ยกเลิก
+  $('cards').addEventListener('click', e => {
+    const c = e.target.closest('.card.pick');
+    if (!c || !D) return;
+    const g = c.dataset.g;
+    if (g === 'plan') onlyPlan = !onlyPlan;
+    else $('f-type').value = $('f-type').value === g ? '' : g;
+    draw();
   });
   $('b-add').onclick = async () => ActForm.open({}, load, await allNames());
   ['f-year', 'f-month', 'f-code', 'f-type'].forEach(id => $(id).addEventListener('change', draw));
