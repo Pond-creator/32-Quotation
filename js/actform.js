@@ -56,7 +56,7 @@ const ActForm = (function () {
         <label id="a-done-w">วันที่ทำจริง (วว/ดด/ปปปป)<input id="a-done" value="${a.done_date ? Doc.dmy(a.done_date) : ''}" placeholder="ว่าง = ตามวันนัด"></label>
       </div>
       <p class="err" id="a-err"></p>
-      <div class="modal-actions"><button class="btn" id="a-cancel">ปิด</button><button class="btn btn-primary" id="a-ok">บันทึก</button></div>`, { cls: 'wide', sticky: true });
+      <div class="modal-actions">${!isNew && me.role === 'admin' ? '<button class="btn btn-danger" id="a-del" style="margin-right:auto">🗑️ ลบ</button>' : ''}<button class="btn" id="a-cancel">ปิด</button><button class="btn btn-primary" id="a-ok">บันทึก</button></div>`, { cls: 'wide', sticky: true });
     const $ = id => m.el.querySelector('#' + id);
     const sync = () => {
       const done = $('a-st').value === 'done';
@@ -66,6 +66,14 @@ const ActForm = (function () {
     };
     $('a-st').onchange = sync; $('a-type').onchange = sync; sync();
     $('a-cancel').onclick = m.close;
+    if ($('a-del')) $('a-del').onclick = async () => {
+      if (!(await UI.confirm(`ลบนัด "${a.customer_name || ''}" ทิ้งเลย?\n(ใช้กรณีลงผิด · นัดจะหายจากทุกรายการและสถิติ ถ้าแค่ไม่ได้ไปให้เลือก "ยกเลิกนัด" แทน)`, '🗑️ ลบเลย', 'ไม่ลบ'))) return;
+      const r = await Api.call('deleteAct', { id: a.id }, { label: 'กำลังลบ...' });
+      if (!r.success) { $('a-err').textContent = r.message; return; }
+      m.close();
+      UI.toast('ลบนัดแล้ว');
+      if (onSaved) onSaved();
+    };
     $('a-ok').onclick = async () => {
       const plan = parseDate($('a-plan').value);
       const done = $('a-done').value.trim() ? parseDate($('a-done').value) : '';

@@ -19,6 +19,8 @@ h1, h2, h3 { margin: 0 0 10px; }
 .btn:hover { background: #f5f7fb; }
 .btn-primary { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 600; }
 .btn-primary:hover { background: var(--pri-d); }
+.btn-danger { color: #b42318; border-color: #f1b5ae; }
+.btn-danger:hover { background: #fdecea; }
 .btn-lg { padding: 11px 22px; font-size: 16px; }
 .btn-ghost { border: 0; background: transparent; color: #fff; opacity: .85; cursor: pointer; font: inherit; font-size: 14px; }
 .btn-ghost:hover { opacity: 1; text-decoration: underline; }
