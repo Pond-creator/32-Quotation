@@ -18,7 +18,7 @@
   if (qp) $('f-q').value = qp;
 
   async function load() {
-    const r = await Api.call('listActs', {}, { label: 'กำลังโหลดงานเซลล์...' });
+    const r = await Api.call('listActs', {}, { label: 'กำลังโหลดนัดหมาย...' });
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     D = r;
     const cur = new Date().getFullYear();

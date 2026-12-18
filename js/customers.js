@@ -143,7 +143,7 @@
       ผู้ติดต่อ: ${esc(L.contact || '-')} ${L.ph ? '· ' + esc(L.ph) : ''} ${L.line ? '· ไลน์/เฟส ' + esc(L.line) : ''} ${L.biz ? '· ' + esc(L.biz) : ''}</p>
       ${L.notes.length ? `<div class="notes">${L.notes.map(n => `<div><span class="mut">${Doc.dmy(n.d)}</span> ${esc(n.t)}</div>`).join('')}</div>` : ''}`);
     if (Q) h += sec(`📄 ใบเสนอราคา (${Q.n} ใบ · ${money0(Q.value)} บาท)`, `<table class="grid"><tbody>${Q.docs.map(q => `<tr><td><a href="quote.html?doc=${encodeURIComponent(q.no)}">${esc(q.no)}</a></td><td>${Doc.dmy(q.d)}</td><td class="r">${Doc.money(q.v)}</td><td>${QST[q.st] || q.st}</td></tr>`).join('')}</tbody></table>`);
-    h += sec('📅 งานเซลล์', A ? `<p>ทำแล้ว: ${['visit', 'gift', 'present', 'call', 'other'].map(k => `${ActForm.TYPES[k]} ${A[k] || 0}`).join(' · ')}<br>
+    h += sec('📅 นัดหมาย', A ? `<p>ทำแล้ว: ${['visit', 'gift', 'present', 'call', 'other'].map(k => `${ActForm.TYPES[k]} ${A[k] || 0}`).join(' · ')}<br>
       ${A.next ? `นัดถัดไป <b>${Doc.dmy(A.next)}</b> ${ActForm.TYPES[A.nextType] || ''}` : 'ยังไม่มีนัดถัดไป'} · <a href="acts.html?q=${encodeURIComponent(c.name)}">ดูทั้งหมด</a></p>` : '<p class="mut">ยังไม่มีการบันทึก</p>');
     const m = UI.modal(h + `<div class="modal-actions"><button class="btn" id="d-close">ปิด</button>${user.role !== 'view' ? '<button class="btn btn-primary" id="d-plan">➕ เพิ่มนัด</button>' : ''}</div>`, { cls: 'wide' });
     m.el.querySelector('#d-close').onclick = m.close;

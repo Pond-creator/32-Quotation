@@ -40,7 +40,7 @@ const ActForm = (function () {
     const curOwner = a.owner_id ? String(a.owner_id) : (sellers.find(u => String(u.sale_code).toUpperCase() === curCode) || {}).id || '';
     const isNew = !a.id;
     const st = a.status || 'plan';
-    const m = UI.modal(`<h3>${isNew ? 'เพิ่มนัด / บันทึกงานเซลล์' : 'แก้ไขนัด'}</h3>
+    const m = UI.modal(`<h3>${isNew ? 'เพิ่มนัดหมาย' : 'แก้ไขนัด'}</h3>
       <div class="form-grid">
         <label class="full">ลูกค้า<input id="a-cust" list="a-custs" value="${esc(a.customer_name || '')}" placeholder="ชื่อบริษัท / ลูกค้า" autocomplete="off"></label>
         <datalist id="a-custs">${(names || []).slice(0, 3000).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
