@@ -20,6 +20,12 @@
     // เซลล์ที่ยังไม่มีชื่อในระบบ (เซลล์เก่า) รวมไว้ตัวเลือกเดียว — ลูกค้าของเขายังนับอยู่ใน "เซลล์ทุกคน"
     const named = codes.filter(c => D.names[c]), old = codes.filter(c => !D.names[c]);
     D.oldCodes = old;
+    const ys = new Set();
+    D.customers.forEach(c => [c.buy, c.lead, c.qt, c.act].forEach(x => x && x.ym && Object.keys(x.ym).forEach(k => /^\d{4}/.test(k) && ys.add(k.slice(0, 4)))));
+    const ky = $('f-year').value;
+    $('f-year').innerHTML = '<option value="">ทุกปี</option>' + [...ys].sort().reverse().map(y => `<option value="${y}">ปี ${y}</option>`).join('');
+    $('f-year').value = ky;
+    $('f-month').disabled = !$('f-year').value;
     $('f-code').innerHTML = '<option value="">เซลล์ทุกคน</option>' + named.map(c => `<option value="${c}">${c} · ${esc(D.names[c])}</option>`).join('')
       + (old.length ? `<option value="old">เซลล์เก่า (${old.join(', ')})</option>` : '') + '<option value="-">ไม่ระบุเซลล์</option>';
     draw();
@@ -31,17 +37,37 @@
     if (c.qt) return 'quoted';
     return 'lead';
   }
+  // ตัวเลขของลูกค้า 1 ราย ตามช่วงปี/เดือน + เซลล์ที่เลือก (หลังบ้านส่งมาเป็น "ปี-เดือน|รหัสเซลล์" → [จำนวน, ยอด])
+  function period() { const y = $('f-year').value, m = $('f-month').value; return y ? (m ? `${y}-${m.padStart(2, '0')}` : y) : ''; }
+  function stat(c) {
+    const p = period(), code = $('f-code').value;
+    const codeOk = cd => !code || code === '-' || (code === 'old' ? D.oldCodes.includes(cd) : cd === code);
+    const agg = (x, whole) => {
+      if (!x) return { n: 0, v: 0 };
+      if (!x.ym) return whole;                         // หลังบ้านรุ่นเก่า: ไม่มีข้อมูลรายเดือน
+      let n = 0, v = 0;
+      for (const k in x.ym) { const [ym, cd] = k.split('|'); if (p && !ym.startsWith(p)) continue; if (!codeOk(cd)) continue; n += x.ym[k][0]; v += x.ym[k][1] || 0; }
+      return { n, v };
+    };
+    return { b: agg(c.buy, c.buy && { n: c.buy.n, v: c.buy.value }), l: agg(c.lead, c.lead && { n: c.lead.n, v: 0 }),
+             q: agg(c.qt, c.qt && { n: c.qt.n, v: c.qt.value }), a: agg(c.act, c.act && { n: c.act.n, v: 0 }) };
+  }
+  const grp = {
+    buyer: s => s.b.n > 0,
+    lead: s => !s.b.n && !s.q.n && s.l.n > 0,
+    quoted: s => !s.b.n && s.q.n > 0,
+  };
   function filtered(anyGroup) {
-    const g = anyGroup ? '' : $('f-group').value, code = $('f-code').value;
+    const g = anyGroup ? '' : $('f-group').value, code = $('f-code').value, p = period();
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return D.customers.filter(c => {
-      if (g === 'buyer' && !(c.buy && buyOf(c).n)) return false;
-      if (g === 'lead' && (c.buy || c.qt || !c.lead)) return false;
-      if (g === 'quoted' && (c.buy || !c.qt)) return false;
-      if (g === 'nocare' && !(c.buy && daysAgo(c.act && c.act.lastDone) > 90 && !(c.act && c.act.next))) return false;
-      if (g === 'planned' && !(c.act && c.act.next)) return false;
       if (code === 'old') { if (!c.codes.some(x => D.oldCodes.includes(x))) return false; }
       else if (code === '-' ? c.codes.length : code && !c.codes.includes(code)) return false;
+      const st = c._s = stat(c);
+      if (p && !(st.b.n || st.l.n || st.q.n || st.a.n)) return false;   // ไม่มีความเคลื่อนไหวในช่วงที่เลือก
+      if (grp[g] && !grp[g](st)) return false;
+      if (g === 'nocare' && !(st.b.n && daysAgo(c.act && c.act.lastDone) > 90 && !(c.act && c.act.next))) return false;
+      if (g === 'planned' && !(c.act && c.act.next)) return false;
       if (words.length) {
         const L = c.lead || {};
         const hay = [c.name, L.line, L.contact, L.product, L.biz, (L.notes || []).map(n => n.t).join(' ')].join(' ').toLowerCase();
@@ -51,27 +77,21 @@
     });
   }
 
-  // ยอดซื้อของลูกค้า "ตามเซลล์ที่เลือก" — นับเฉพาะ SO ที่เป็นรหัสเซลล์นั้น (ลูกค้าที่หลายเซลล์ขาย จะไม่เอายอดคนอื่นมารวม)
-  function buyOf(c) {
-    if (!c.buy) return null;
-    const code = $('f-code').value, by = c.buy.by;
-    if (!by || !code || code === '-') return { v: c.buy.value, n: c.buy.n };
-    const list = code === 'old' ? D.oldCodes : [code];
-    return list.reduce((a, k) => by[k] ? { v: a.v + by[k].v, n: a.n + by[k].n } : a, { v: 0, n: 0 });
-  }
+  const MTH = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  const periodTxt = () => { const y = $('f-year').value, m = $('f-month').value; return y ? (m ? `${MTH[+m]} ${y}` : `ปี ${y}`) : ''; };
 
   function draw() {
     const rows = filtered();
     const all = filtered(true);   // ตัวเลขบนการ์ดนับจากทุกกลุ่ม (ไม่เปลี่ยนตามการ์ดที่เลือก)
-    const buyers = all.filter(c => c.buy && buyOf(c).n), leads = all.filter(c => !c.buy && !c.qt && c.lead), quoted = all.filter(c => !c.buy && c.qt);
+    const buyers = all.filter(c => grp.buyer(c._s)), leads = all.filter(c => grp.lead(c._s)), quoted = all.filter(c => grp.quoted(c._s));
     const planned = all.filter(c => c.act && c.act.next).length;
-    const nocare = all.filter(c => c.buy && daysAgo(c.act && c.act.lastDone) > 90 && !(c.act && c.act.next)).length;
+    const nocare = all.filter(c => c._s.b.n && daysAgo(c.act && c.act.lastDone) > 90 && !(c.act && c.act.next)).length;
     const link = D.linked;
     const g = $('f-group').value;
     const on = k => g === k ? ' on' : '';
     $('cards').innerHTML = `
-      <div class="card pick${on('')}" data-g=""><div class="k">ลูกค้าทั้งหมด</div><div class="v">${all.length.toLocaleString()}</div><div class="s">${link.pmi ? '' : '⚠️ ยังไม่ผูก PM-INFO · '}รวมทุกแหล่ง</div></div>
-      <div class="card pick${on('buyer')}" data-g="buyer"><div class="k">💰 ซื้อแล้ว</div><div class="v" style="color:var(--ok)">${buyers.length.toLocaleString()}</div><div class="s">ยอดซื้อรวม ${money0(buyers.reduce((s, c) => s + buyOf(c).v, 0))} (ก่อน VAT)${$('f-code').value && $('f-code').value !== '-' ? ' · เฉพาะ SO ของเซลล์นี้' : ''}</div></div>
+      <div class="card pick${on('')}" data-g=""><div class="k">ลูกค้าทั้งหมด</div><div class="v">${all.length.toLocaleString()}</div><div class="s">${link.pmi ? '' : '⚠️ ยังไม่ผูก PM-INFO · '}${period() ? 'ที่มีความเคลื่อนไหวใน ' + periodTxt() : 'รวมทุกแหล่ง ทุกปี'}</div></div>
+      <div class="card pick${on('buyer')}" data-g="buyer"><div class="k">💰 ซื้อแล้ว</div><div class="v" style="color:var(--ok)">${buyers.length.toLocaleString()}</div><div class="s">ยอดซื้อรวม ${money0(buyers.reduce((s, c) => s + c._s.b.v, 0))} (ก่อน VAT)${period() ? ' · ' + periodTxt() : ''}${$('f-code').value && $('f-code').value !== '-' ? ' · เฉพาะ SO ของเซลล์นี้' : ''}</div></div>
       <div class="card pick${on('lead')}" data-g="lead"><div class="k">🌱 ลีด ยังไม่ซื้อ</div><div class="v">${leads.length.toLocaleString()}</div><div class="s"><span class="sub-pick${on('quoted')}" data-g="quoted">📄 ได้ใบเสนอราคาแล้ว ${quoted.length}</span></div></div>
       <div class="card pick${on('planned')}" data-g="planned"><div class="k">📅 มีนัดถัดไป</div><div class="v">${planned}</div><div class="s" style="${nocare ? 'color:var(--warn)' : ''}"><span class="sub-pick${on('nocare')}" data-g="nocare">⚠️ ซื้อแล้วไม่มีการดูแล 90 วัน ${nocare}</span></div></div>`;
     $('cards').querySelectorAll('[data-g]').forEach(el => el.onclick = e => {
@@ -81,22 +101,22 @@
       limit = 200; draw();
     });
 
-    const key = { name: c => c.name, buy: c => c.buy ? buyOf(c).v : -1, last: c => c.last, qt: c => c.qt ? c.qt.n : 0, act: c => c.act ? c.act.n : 0, next: c => (c.act && c.act.next) || '9' };
+    const key = { name: c => c.name, buy: c => c._s.b.n ? c._s.b.v : -1, last: c => c.last, qt: c => c._s.q.n, act: c => c._s.a.n, next: c => (c.act && c.act.next) || '9' };
     const f = key[sort[0]];
     rows.sort((a, b) => { const x = f(a), y = f(b); return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'th')) * sort[1]; });
     if (!rows.length) { $('panel').innerHTML = '<div class="empty">ไม่มีลูกค้าตามเงื่อนไขนี้</div>'; return; }
     const th = (k, t, cls = '') => `<th class="${cls}" data-sort="${k}">${t}${sort[0] === k ? (sort[1] > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-    const badge = c => [c.buy ? '<span class="pill" style="background:#e3f6ea">💰 ซื้อแล้ว</span>' : '',
-      c.qt ? `<span class="pill" style="background:#eef">📄 ใบเสนอ ${c.qt.n}</span>` : '',
-      c.lead && !c.buy ? '<span class="pill" style="background:#fff7e0">🌱 ลีด</span>' : ''].join(' ');
+    const badge = c => [c._s.b.n ? '<span class="pill" style="background:#e3f6ea">💰 ซื้อแล้ว</span>' : '',
+      c._s.q.n ? `<span class="pill" style="background:#eef">📄 ใบเสนอ ${c._s.q.n}</span>` : '',
+      c._s.l.n && !c._s.b.n ? '<span class="pill" style="background:#fff7e0">🌱 ลีด</span>' : ''].join(' ');
     const acts = c => c.act ? ['visit', 'gift', 'present', 'call'].filter(k => c.act[k]).map(k => ActForm.TYPES[k].split(' ')[0] + c.act[k]).join(' ') || '-' : '-';
     const show = rows.slice(0, limit);
     $('panel').innerHTML = `<table class="grid"><thead><tr>${th('name', 'ลูกค้า')}<th>กลุ่ม</th><th>เซลล์</th>
-      ${th('buy', 'ยอดซื้อรวม (ก่อน VAT)', 'r')}<th>สถานะลีดล่าสุด</th>${th('act', 'ดูแลแล้ว')}${th('next', 'นัดถัดไป')}${th('last', 'เคลื่อนไหวล่าสุด')}<th></th></tr></thead><tbody>
+      ${th('buy', period() ? `ยอดซื้อ ${periodTxt()} (ก่อน VAT)` : 'ยอดซื้อรวม (ก่อน VAT)', 'r')}<th>สถานะลีดล่าสุด</th>${th('act', 'ดูแลแล้ว')}${th('next', 'นัดถัดไป')}${th('last', 'เคลื่อนไหวล่าสุด')}<th></th></tr></thead><tbody>
       ${show.map((c, i) => `<tr>
         <td><a href="#" data-i="${i}"><b>${esc(c.name)}</b></a>${c.lead && c.lead.product ? `<div class="mut">${esc(c.lead.product)}</div>` : ''}</td>
         <td>${badge(c)}</td><td class="nowrap">${c.codes.map(x => `<b>${x}</b>`).join(' ') || '<span class="mut">-</span>'}</td>
-        <td class="r">${c.buy ? (b => money0(b.v) + `<div class="mut">${b.n} ออเดอร์${b.v !== c.buy.value ? ` · ทุกเซลล์ ${money0(c.buy.value)}` : ''}</div>`)(buyOf(c)) : '-'}</td>
+        <td class="r">${c._s.b.n ? money0(c._s.b.v) + `<div class="mut">${c._s.b.n} ออเดอร์${Math.round(c._s.b.v) !== Math.round(c.buy.value) ? ` · ทั้งหมด ${money0(c.buy.value)}` : ''}</div>` : c.buy ? `<span class="mut">- <div>ทั้งหมด ${money0(c.buy.value)}</div></span>` : '-'}</td>
         <td>${c.lead ? esc(c.lead.status || c.lead.follow || '-') : '-'}</td>
         <td class="nowrap">${acts(c)}</td>
         <td class="nowrap">${c.act && c.act.next ? Doc.dmy(c.act.next) + `<div class="mut">${ActForm.TYPES[c.act.nextType] || ''}</div>` : '-'}</td>
@@ -140,7 +160,8 @@
     if (p) { plan(draw.show[+p.dataset.plan]); return; }
     if (e.target.id === 'b-more') { limit += 300; draw(); }
   });
-  ['f-group', 'f-code'].forEach(id => $(id).addEventListener('change', () => { limit = 200; draw(); }));
+  $('f-year').addEventListener('change', () => { $('f-month').disabled = !$('f-year').value; if (!$('f-year').value) $('f-month').value = ''; });
+  ['f-group', 'f-code', 'f-year', 'f-month'].forEach(id => $(id).addEventListener('change', () => { limit = 200; draw(); }));
   $('f-q').addEventListener('input', () => { clearTimeout(draw.t); draw.t = setTimeout(() => { limit = 200; draw(); }, 250); });
   $('b-reload').onclick = () => load(true);
   load();
