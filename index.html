@@ -24,15 +24,16 @@
 <script src="js/api.js?v=20261218p"></script>
 <script src="js/auth.js?v=20261218p"></script>
 <script>
-  if (Auth.token() && Auth.user()) location.href = 'list.html';
+  // หน้าแรกหลังเข้าระบบ: เซลล์ → นัดหมาย (งานประจำวัน) · ผู้ดูแล/ผู้ดู → รายการ/รายงาน
+  const home = u => u && u.role === 'sales' ? 'acts.html' : 'list.html';
+  if (Auth.token() && Auth.user()) location.href = home(Auth.user());
   if (new URLSearchParams(location.search).get('expired')) document.getElementById('err').textContent = 'หมดเวลาเข้าระบบ กรุณาเข้าใหม่';
   document.getElementById('f').addEventListener('submit', async e => {
     e.preventDefault();
     const r = await Api.call('login', { username: document.getElementById('u').value, password: document.getElementById('p').value }, { label: 'กำลังเข้าสู่ระบบ...' });
     if (!r.success) { document.getElementById('err').textContent = r.message; return; }
     Auth.save(r);
-    // ไม่มีรหัสเซลล์ (ผู้ดูแล/ผู้ดู) → ไปหน้ารายการ · เซลล์ → ไปหน้าออกใบเสนอราคา
-    location.href = 'list.html';   // หน้าแรกหลังเข้าระบบ = รายการ/รายงาน
+    location.href = home(Auth.user());
   });
 </script>
 </body>
