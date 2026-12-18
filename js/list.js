@@ -163,7 +163,10 @@
     };
     const head = `<thead><tr><th>ใบเสนอราคา</th><th>ลูกค้า</th><th class="r">เสนอ (${vtxt})</th><th>SO</th><th>ลูกค้าในชีตยอดขาย</th>
       <th class="r">ขายจริง (${vtxt})</th><th class="r">ต่างจากที่เสนอ</th><th></th></tr></thead>`;
-    if (wait.length) h += `<h3 class="sec">🔎 ระบบพบยอดขายที่น่าจะมาจากใบเสนอราคา — รอยืนยัน (${wait.length})</h3>
+    const near = q => { const mt = pm.matches[q.doc_no]; return q.subtotal ? Math.abs(mt.value - q.subtotal) / q.subtotal <= 0.3 : false; };
+    const nearN = wait.filter(near).length;
+    if (wait.length) h += `<h3 class="sec">🔎 ระบบพบยอดขายที่น่าจะมาจากใบเสนอราคา — รอยืนยัน (${wait.length})
+      ${user.role === 'admin' && nearN ? `<button class="btn btn-sm btn-primary" id="b-okall" style="margin-left:8px">✓ ยืนยันทั้งหมดที่ยอดใกล้เคียง (${nearN})</button>` : ''}</h3>
       <table class="grid">${head}<tbody>${wait.map(q => pair(q, false)).join('')}</tbody></table>
       <p class="mut note">จับคู่จาก: ชื่อลูกค้าตรงกัน + รหัสเซลล์ตรงกัน + ขายภายใน 180 วันหลังออกใบ · กด "ใช่" = ใบนี้เป็น "ได้งาน" และผูกกับ SO</p>`;
     const rq = rows.filter(q => RP[q.doc_no]);
@@ -187,6 +190,8 @@
       </tbody></table>`;
     if (!rows.length && !sales.length) h = '<div class="empty">ไม่มีข้อมูลตามเงื่อนไขนี้</div>';
     $('panel').innerHTML = h;
+    const okAll = $('b-okall');
+    if (okAll) okAll.onclick = () => confirmAll(wait.filter(near), wait.length - nearN);
     $('panel').querySelectorAll('[data-linkso]').forEach(b => b.onclick = async () => {
       if (await UI.linkSO(b.dataset.linkso, '', b.dataset.code)) { await load(Number($('f-year').value)); await loadReal(); }
     });
@@ -214,7 +219,7 @@
         ${th('list', 'status', 'สถานะ')}<th></th></tr></thead><tbody>
       ${rows.map(q => `<tr>
         <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a>
-          ${q.hide_no || q.rev_count ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
+          ${q.hide_no || q.rev_count || q.no_vat ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.no_vat ? '<span class="tag" title="ใบนี้ไม่คิด VAT">🌏 ไม่มี VAT</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
         <td class="nowrap">${Doc.dmy(q.doc_date)}</td>
         <td>${esc(q.customer_name)}${q.tax_id ? `<div class="mut">${esc(q.tax_id)}</div>` : ''}</td>
         <td class="mut">${esc(q.items_text)}${q.item_count > 1 ? ` <span class="pill" style="background:#eef">${q.item_count} รายการ</span>` : ''}</td>
@@ -314,6 +319,21 @@
     UI.toast(`${q.doc_no} → ${ST[q.status]}`);
     draw();
   });
+
+  // ผู้ดูแลยืนยันทีเดียว: เฉพาะคู่ที่ยอดขายจริงต่างจากที่เสนอไม่เกิน 30% (ที่ต่างมากให้เซลล์ดูเอง)
+  async function confirmAll(list, left) {
+    if (!await UI.confirm(`ยืนยัน ${list.length} คู่ที่ยอดขายจริงต่างจากที่เสนอไม่เกิน 30%\nใบเหล่านี้จะเป็น "ได้งาน" และผูกกับ SO\n\n${left ? `เหลือ ${left} คู่ที่ยอดต่างมาก ให้ดูและกดเองทีละใบ` : ''}`, 'ยืนยันทั้งหมด')) return;
+    let ok = 0, fail = [];
+    for (let i = 0; i < list.length; i += 40) {
+      const part = list.slice(i, i + 40).map(q => ({ doc_no: q.doc_no, so: pm.matches[q.doc_no].so }));
+      const r = await Api.call('confirmSaleBulk', { pairs: part }, { label: `กำลังยืนยัน ${Math.min(i + 40, list.length)}/${list.length}...` });
+      if (!r.success) { UI.alert(r.message); break; }
+      ok += r.ok; fail = fail.concat(r.fail);
+    }
+    await UI.alert(`ยืนยันแล้ว ${ok} คู่${fail.length ? `\nไม่ผ่าน ${fail.length} ใบ (SO ถูกใช้แล้ว/ไม่พบ): ${fail.slice(0, 10).join(', ')}` : ''}`, 'เสร็จแล้ว');
+    await load(Number($('f-year').value));
+    await loadReal();
+  }
 
   async function saleAction(mode, doc, so) {
     if (mode === 'unlink' && !(await UI.confirm(`ยกเลิกการจับคู่ ${doc} กับยอดขาย? (สถานะกลับเป็น "รอผล")`))) return;

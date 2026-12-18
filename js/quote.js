@@ -19,6 +19,10 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
   const clone = o => JSON.parse(JSON.stringify(o));
+  // ไม่คิด VAT (ลูกค้าต่างประเทศ/ยกเว้น) = อัตรา VAT ในใบเป็น 0
+  const stdVat = () => { const t = Auth.template() || {}; return t.vat_rate == null || Number(t.vat_rate) === 0 ? 7 : Number(t.vat_rate); };
+  const noVat = () => q.template.vat_rate != null && Number(q.template.vat_rate) === 0;
+  function setNoVat(on) { q.template.vat_rate = on ? 0 : stdVat(); touch(); render(); }
   const draftKey = () => `qt_draft_${user.id}_${q && q.original_doc_no ? q.original_doc_no : 'new'}`;
 
   function blank() {
@@ -127,8 +131,13 @@
     const ed = mode === 'edit';
     el.innerHTML = `${ed ? `<button class="btn btn-sm" id="t-forms">📑 ฟอร์มของฉัน</button>
         <label class="chk" title="ใช้กับลูกค้าราชการ / ไม่ระบุตัวตน — ใบพิมพ์จะเว้นเลขที่และวันที่ว่างไว้ แต่ระบบยังรันเลขและเก็บวันที่ตามปกติ">
-          <input type="checkbox" id="t-hide"${q.template.hide_docno ? ' checked' : ''}> 🏛️ ไม่พิมพ์เลขที่/วันที่</label>` : q.template.hide_docno ? '<span class="tag">🏛️ ไม่พิมพ์เลขที่/วันที่</span>' : ''}
+          <input type="checkbox" id="t-hide"${q.template.hide_docno ? ' checked' : ''}> 🏛️ ไม่พิมพ์เลขที่/วันที่</label>
+        <label class="chk" title="ลูกค้าต่างประเทศ / สถานทูต / ยกเว้นภาษี — ใบนี้ VAT 0%">
+          <input type="checkbox" id="t-novat"${noVat() ? ' checked' : ''}> 🌏 ไม่คิด VAT</label>`
+        : (q.template.hide_docno ? '<span class="tag">🏛️ ไม่พิมพ์เลขที่/วันที่</span> ' : '') + (noVat() ? '<span class="tag">🌏 ไม่คิด VAT</span>' : '')}
       ${q.rev_count ? `<button class="btn btn-sm" id="t-revs">🕘 แก้ไขมาแล้ว ${q.rev_count} ครั้ง</button>` : ''}`;
+    const nv = el.querySelector('#t-novat');
+    if (nv) nv.onchange = () => setNoVat(nv.checked);
     const h = el.querySelector('#t-hide');
     if (h) h.onchange = () => { q.template.hide_docno = h.checked; touch(); };
     const f = el.querySelector('#t-forms');
@@ -334,6 +343,7 @@
         if (el) { el.value = c[k]; if (el.tagName === 'TEXTAREA') autoGrow(el); }
       }
     });
+    if (c.no_vat && !noVat()) { setNoVat(true); UI.toast('ลูกค้ารายนี้ใบล่าสุดไม่คิด VAT — ตั้งใบนี้เป็นไม่คิด VAT ให้แล้ว (เอาติ๊กออกได้)'); return; }
     if (filled) UI.toast('เติมข้อมูลลูกค้าจากใบเก่าให้แล้ว');
   }
 
