@@ -104,7 +104,7 @@
     if (p) p.onclick = () => { m.close(); plan(c); };
   }
   function plan(c) {
-    ActForm.open({ customer_name: c.name, contact: c.lead ? [c.lead.contact, c.lead.ph].filter(Boolean).join(' ') : '' }, () => load(), D.customers.map(x => x.name));
+    ActForm.open({ customer_name: c.name, sale_code: (c.codes || [])[0] || '', contact: c.lead ? [c.lead.contact, c.lead.ph].filter(Boolean).join(' ') : '' }, () => load(), D.customers.map(x => x.name));
   }
 
   $('panel').addEventListener('click', e => {

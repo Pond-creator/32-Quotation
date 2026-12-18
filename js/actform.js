@@ -25,14 +25,28 @@ const ActForm = (function () {
   }
 
   // a = รายการเดิม (แก้ไข) หรือ { customer_name, contact } (สร้างใหม่) · names = รายชื่อลูกค้าให้เลือก
-  function open(a, onSaved, names) {
+  // ผู้ดูแล: เลือกได้ว่านัดนี้อยู่ในแผนของเซลล์คนไหน (รายชื่อเซลล์โหลดครั้งเดียว)
+  async function salesList() {
+    if (salesList.v) return salesList.v;
+    const r = await Api.call('listUsers', {}, { silent: true });
+    salesList.v = r.success ? r.users.filter(u => u.active && u.sale_code) : [];
+    return salesList.v;
+  }
+  async function open(a, onSaved, names) {
     a = a || {};
+    const me = Auth.user() || {};
+    const sellers = me.role === 'admin' ? await salesList() : [];
+    const curCode = String(a.sale_code || '').toUpperCase();
+    const curOwner = a.owner_id ? String(a.owner_id) : (sellers.find(u => String(u.sale_code).toUpperCase() === curCode) || {}).id || '';
     const isNew = !a.id;
     const st = a.status || 'plan';
     const m = UI.modal(`<h3>${isNew ? 'เพิ่มนัด / บันทึกงานเซลล์' : 'แก้ไขนัด'}</h3>
       <div class="form-grid">
         <label class="full">ลูกค้า<input id="a-cust" list="a-custs" value="${esc(a.customer_name || '')}" placeholder="ชื่อบริษัท / ลูกค้า" autocomplete="off"></label>
         <datalist id="a-custs">${(names || []).slice(0, 3000).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+        ${sellers.length ? `<label class="full">เซลล์ผู้รับผิดชอบ (นัดจะไปอยู่ในแผนของคนนี้)<select id="a-owner">
+          <option value="${esc(me.id)}"${!curOwner || String(curOwner) === String(me.id) ? ' selected' : ''}>ตัวเอง (${esc(me.name || '')})</option>
+          ${sellers.filter(u => String(u.id) !== String(me.id)).map(u => `<option value="${esc(u.id)}"${String(curOwner) === String(u.id) ? ' selected' : ''}>${esc(u.sale_code)} · ${esc(u.name)}</option>`).join('')}</select></label>` : ''}
         <label>หัวข้อ<select id="a-type">${Object.keys(TYPES).map(k => `<option value="${k}"${(a.type || 'visit') === k ? ' selected' : ''}>${TYPES[k]}</option>`).join('')}</select></label>
         <label>ผู้ติดต่อ<input id="a-contact" value="${esc(a.contact || '')}" placeholder="ชื่อ / เบอร์"></label>
         <label>วันที่นัด (วว/ดด/ปปปป)<input id="a-plan" value="${Doc.dmy(a.plan_date || today())}"></label>
@@ -61,7 +75,7 @@ const ActForm = (function () {
       if ($('a-st').value === 'cancel' && !(await UI.confirm('ยกเลิกนัดนี้? (จะหายจากรายการ)'))) return;
       const r = await Api.call('saveAct', { act: { id: a.id || '', type: $('a-type').value, customer_name: $('a-cust').value.trim(),
         contact: $('a-contact').value, plan_date: plan, done_date: done, status: $('a-st').value,
-        note: $('a-note').value, result: $('a-res').value } }, { label: 'กำลังบันทึก...' });
+        note: $('a-note').value, result: $('a-res').value, assign_id: $('a-owner') ? $('a-owner').value : '' } }, { label: 'กำลังบันทึก...' });
       if (!r.success) { $('a-err').textContent = r.message; return; }
       m.close();
       UI.toast('บันทึกแล้ว');
