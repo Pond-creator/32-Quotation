@@ -162,7 +162,7 @@ const Doc = (() => {
   function pageFooter(docNo) {
     let st = document.getElementById('page-doc-style');
     if (!st) { st = document.createElement('style'); st.id = 'page-doc-style'; document.head.appendChild(st); }
-    const safe = String(docNo || '').replace(/["\\]/g, '');
+    const safe = String(docNo || '').replace(/["\\]/g, '') || '\\00a0';
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 

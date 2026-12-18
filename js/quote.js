@@ -483,11 +483,12 @@
   async function printDoc(doc) {
     const area = document.getElementById('print-area');
     area.innerHTML = Doc.render(doc, doc.template, 'print');
-    Doc.pageFooter(doc.doc_no);
+    const hide = doc.template && doc.template.hide_docno;   // 🏛️ ไม่พิมพ์เลขที่ → ไม่ใส่เลขที่มุมกระดาษ/ชื่อไฟล์ด้วย
+    Doc.pageFooter(hide ? '' : doc.doc_no);
     await document.fonts.ready;
     await Promise.all([...area.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
     const oldTitle = document.title;
-    document.title = `${doc.doc_no} ${doc.customer_name}`.replace(/[\\/:*?"<>|]/g, ' ');   // = ชื่อไฟล์ตอนบันทึก PDF
+    document.title = (hide ? `ใบเสนอราคา ${doc.customer_name}` : `${doc.doc_no} ${doc.customer_name}`).replace(/[\\/:*?"<>|]/g, ' ');   // = ชื่อไฟล์ตอนบันทึก PDF
     const done = () => { document.title = oldTitle; area.innerHTML = ''; window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     window.print();
