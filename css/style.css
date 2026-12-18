@@ -190,3 +190,10 @@ td.pre-wrap { white-space: pre-wrap; max-width: 360px; }
 .tag-warn { background: #fff4e0; color: #8a5300; }
 .tag-bad { background: #fdecec; color: #a11d1d; }
 .tag-click { cursor: pointer; text-decoration: underline dotted; }
+
+/* การ์ดตัวเลขที่กดเพื่อกรองได้ */
+.card.pick { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.card.pick:hover { border-color: var(--pri); }
+.card.pick.on { border: 2px solid var(--pri); box-shadow: 0 0 0 3px rgba(30, 64, 175, .12); padding: 13px 15px; }
+.sub-pick { cursor: pointer; text-decoration: underline dotted; border-radius: 6px; padding: 1px 4px; margin-left: -4px; }
+.sub-pick:hover, .sub-pick.on { background: #eef2ff; color: var(--pri); }

@@ -27,8 +27,8 @@
     if (c.qt) return 'quoted';
     return 'lead';
   }
-  function filtered() {
-    const g = $('f-group').value, code = $('f-code').value;
+  function filtered(anyGroup) {
+    const g = anyGroup ? '' : $('f-group').value, code = $('f-code').value;
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return D.customers.filter(c => {
       if (g === 'buyer' && !c.buy) return false;
@@ -48,15 +48,24 @@
 
   function draw() {
     const rows = filtered();
-    const buyers = rows.filter(c => c.buy), leads = rows.filter(c => !c.buy && !c.qt && c.lead), quoted = rows.filter(c => !c.buy && c.qt);
-    const planned = rows.filter(c => c.act && c.act.next).length;
-    const nocare = rows.filter(c => c.buy && daysAgo(c.act && c.act.lastDone) > 90 && !(c.act && c.act.next)).length;
+    const all = filtered(true);   // ตัวเลขบนการ์ดนับจากทุกกลุ่ม (ไม่เปลี่ยนตามการ์ดที่เลือก)
+    const buyers = all.filter(c => c.buy), leads = all.filter(c => !c.buy && !c.qt && c.lead), quoted = all.filter(c => !c.buy && c.qt);
+    const planned = all.filter(c => c.act && c.act.next).length;
+    const nocare = all.filter(c => c.buy && daysAgo(c.act && c.act.lastDone) > 90 && !(c.act && c.act.next)).length;
     const link = D.linked;
+    const g = $('f-group').value;
+    const on = k => g === k ? ' on' : '';
     $('cards').innerHTML = `
-      <div class="card"><div class="k">ลูกค้าทั้งหมด</div><div class="v">${rows.length.toLocaleString()}</div><div class="s">${link.pmi ? '' : '⚠️ ยังไม่ผูก PM-INFO · '}รวมทุกแหล่ง</div></div>
-      <div class="card"><div class="k">💰 ซื้อแล้ว</div><div class="v" style="color:var(--ok)">${buyers.length.toLocaleString()}</div><div class="s">ยอดซื้อรวม ${money0(buyers.reduce((s, c) => s + c.buy.value, 0))} (ก่อน VAT)</div></div>
-      <div class="card"><div class="k">🌱 ลีด ยังไม่ซื้อ</div><div class="v">${leads.length.toLocaleString()}</div><div class="s">📄 ได้ใบเสนอราคาแล้ว ${quoted.length}</div></div>
-      <div class="card"><div class="k">📅 มีนัดถัดไป</div><div class="v">${planned}</div><div class="s" style="${nocare ? 'color:var(--warn)' : ''}">⚠️ ซื้อแล้วไม่มีการดูแล 90 วัน ${nocare}</div></div>`;
+      <div class="card pick${on('')}" data-g=""><div class="k">ลูกค้าทั้งหมด</div><div class="v">${all.length.toLocaleString()}</div><div class="s">${link.pmi ? '' : '⚠️ ยังไม่ผูก PM-INFO · '}รวมทุกแหล่ง</div></div>
+      <div class="card pick${on('buyer')}" data-g="buyer"><div class="k">💰 ซื้อแล้ว</div><div class="v" style="color:var(--ok)">${buyers.length.toLocaleString()}</div><div class="s">ยอดซื้อรวม ${money0(buyers.reduce((s, c) => s + c.buy.value, 0))} (ก่อน VAT)</div></div>
+      <div class="card pick${on('lead')}" data-g="lead"><div class="k">🌱 ลีด ยังไม่ซื้อ</div><div class="v">${leads.length.toLocaleString()}</div><div class="s"><span class="sub-pick${on('quoted')}" data-g="quoted">📄 ได้ใบเสนอราคาแล้ว ${quoted.length}</span></div></div>
+      <div class="card pick${on('planned')}" data-g="planned"><div class="k">📅 มีนัดถัดไป</div><div class="v">${planned}</div><div class="s" style="${nocare ? 'color:var(--warn)' : ''}"><span class="sub-pick${on('nocare')}" data-g="nocare">⚠️ ซื้อแล้วไม่มีการดูแล 90 วัน ${nocare}</span></div></div>`;
+    $('cards').querySelectorAll('[data-g]').forEach(el => el.onclick = e => {
+      e.stopPropagation();
+      const v = el.dataset.g;
+      $('f-group').value = g === v ? '' : v;   // กดซ้ำ = กลับไปทุกกลุ่ม
+      limit = 200; draw();
+    });
 
     const key = { name: c => c.name, buy: c => c.buy ? c.buy.value : -1, last: c => c.last, qt: c => c.qt ? c.qt.n : 0, act: c => c.act ? c.act.n : 0, next: c => (c.act && c.act.next) || '9' };
     const f = key[sort[0]];
