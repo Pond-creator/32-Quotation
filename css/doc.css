@@ -72,6 +72,8 @@
 .signs .s-name { margin-top: auto; margin-bottom: 2px; }
 .signs .s-bot { margin-top: 2px; }
 .signs .s-col:first-child .s-bot { margin-top: auto; }
+.signs .s-col:first-child { position: relative; }
+.signs .s-col:first-child .stamp { position: absolute; right: -9mm; top: 9mm; margin: 0; }
 .stamp { width: 16mm; height: 16mm; border: 1px solid #888; border-radius: 50%; font-size: 6.5pt; display: flex; align-items: center; justify-content: center; color: #555; margin-top: 3px; }
 .doc-foot { text-align: center; font-size: 8.5pt; margin-top: 10px; border-top: 1px solid #000; padding-top: 3px; break-inside: avoid; }
 
