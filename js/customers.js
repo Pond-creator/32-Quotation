@@ -140,18 +140,32 @@
     if (L) h += sec('🌱 ข้อมูลลีด (PM-INFO)', `<p>ติดต่อเข้ามา ${L.n} ครั้ง · ครั้งแรก ${Doc.dmy(L.first)} · ล่าสุด ${Doc.dmy(L.last)}<br>
       สถานะ: <b>${esc(L.status || '-')}</b> ${L.follow ? '· ' + esc(L.follow) : ''} · เซลล์ในชีต: ${esc(L.rep || '-')}<br>
       สนใจ: ${esc(L.product || '-')} ${L.qty ? '· ' + esc(L.qty) + ' ชุด' : ''} ${L.budget ? '· งบ ' + esc(L.budget) : ''}<br>
-      ผู้ติดต่อ: ${esc(L.contact || '-')} ${L.ph ? '· ' + esc(L.ph) : ''} ${L.line ? '· ไลน์/เฟส ' + esc(L.line) : ''} ${L.biz ? '· ' + esc(L.biz) : ''}</p>
+      ผู้ติดต่อ: ${esc(L.contact || '-')} ${L.ph ? '· <span id="d-ph">' + esc(L.ph) + '</span>' : ''} ${L.line ? '· ไลน์/เฟส ' + esc(L.line) : ''} ${L.biz ? '· ' + esc(L.biz) : ''}</p>
       ${L.notes.length ? `<div class="notes">${L.notes.map(n => `<div><span class="mut">${Doc.dmy(n.d)}</span> ${esc(n.t)}</div>`).join('')}</div>` : ''}`);
     if (Q) h += sec(`📄 ใบเสนอราคา (${Q.n} ใบ · ${money0(Q.value)} บาท)`, `<table class="grid"><tbody>${Q.docs.map(q => `<tr><td><a href="quote.html?doc=${encodeURIComponent(q.no)}">${esc(q.no)}</a></td><td>${Doc.dmy(q.d)}</td><td class="r">${Doc.money(q.v)}</td><td>${QST[q.st] || q.st}</td></tr>`).join('')}</tbody></table>`);
     h += sec('📅 นัดหมาย', A ? `<p>ทำแล้ว: ${['visit', 'gift', 'present', 'call', 'other'].map(k => `${ActForm.TYPES[k]} ${A[k] || 0}`).join(' · ')}<br>
       ${A.next ? `นัดถัดไป <b>${Doc.dmy(A.next)}</b> ${ActForm.TYPES[A.nextType] || ''}` : 'ยังไม่มีนัดถัดไป'} · <a href="acts.html?q=${encodeURIComponent(c.name)}">ดูทั้งหมด</a></p>` : '<p class="mut">ยังไม่มีการบันทึก</p>');
-    const m = UI.modal(h + `<div class="modal-actions"><button class="btn" id="d-close">ปิด</button>${user.role !== 'view' ? '<button class="btn btn-primary" id="d-plan">➕ เพิ่มนัด</button>' : ''}</div>`, { cls: 'wide' });
+    const canPh = (L && L.ph) || Q;
+    if (canPh) h += `<div id="d-phs"></div>`;
+    const m = UI.modal(h + `<div class="modal-actions">${canPh ? '<button class="btn" id="d-phone" style="margin-right:auto" title="ดึงเบอร์เต็มของลูกค้ารายนี้ (ระบบบันทึกว่าใครดู)">📞 ดูเบอร์</button>' : ''}<button class="btn" id="d-close">ปิด</button>${user.role !== 'view' ? '<button class="btn btn-primary" id="d-plan">➕ เพิ่มนัด</button>' : ''}</div>`, { cls: 'wide' });
     m.el.querySelector('#d-close').onclick = m.close;
     const p = m.el.querySelector('#d-plan');
     if (p) p.onclick = () => { m.close(); plan(c); };
+    const ph = m.el.querySelector('#d-phone');
+    if (ph) ph.onclick = async () => {
+      ph.disabled = true;
+      const r = await Api.call('custPhone', { key: c.key }, { label: 'กำลังดึงเบอร์...' });
+      if (!r.success) { ph.disabled = false; UI.alert(r.message); return; }
+      ph.remove();
+      const box = m.el.querySelector('#d-phs');
+      if (!r.phones.length) { box.innerHTML = '<p class="mut">ไม่พบเบอร์ของลูกค้ารายนี้</p>'; return; }
+      c._ph = r.phones[0].ph;
+      box.innerHTML = `<h4 class="sec4">📞 เบอร์ติดต่อ</h4><table class="grid"><tbody>${r.phones.map(x => `<tr><td><a href="tel:${esc(x.ph.replace(/[^\d+]/g, ''))}"><b>${esc(x.ph)}</b></a></td><td>${esc(x.who)}</td><td class="mut">${x.d ? Doc.dmy(x.d) : ''}</td><td class="mut">${esc(x.src)}</td></tr>`).join('')}</tbody></table>`;
+      box.scrollIntoView({ block: 'nearest' });
+    };
   }
   function plan(c) {
-    ActForm.open({ customer_name: c.name, sale_code: (c.codes || [])[0] || '', contact: c.lead ? [c.lead.contact, c.lead.ph].filter(Boolean).join(' ') : '' }, () => load(), D.customers.map(x => x.name));
+    ActForm.open({ customer_name: c.name, sale_code: (c.codes || [])[0] || '', contact: c.lead ? [c.lead.contact, c._ph || c.lead.ph].filter(Boolean).join(' ') : '' }, () => load(), D.customers.map(x => x.name));
   }
 
   $('panel').addEventListener('click', e => {
