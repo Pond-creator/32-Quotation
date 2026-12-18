@@ -7,7 +7,7 @@
 <title>เข้าสู่ระบบ — ใบเสนอราคา</title>
 <link rel="icon" href="favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261217g">
+<link rel="stylesheet" href="css/style.css?v=20261218a">
 </head>
 <body>
 <div class="login-wrap">
@@ -20,9 +20,9 @@
     <button class="btn btn-primary btn-lg" type="submit">เข้าสู่ระบบ</button>
   </form>
 </div>
-<script src="js/config.js?v=20261217g"></script>
-<script src="js/api.js?v=20261217g"></script>
-<script src="js/auth.js?v=20261217g"></script>
+<script src="js/config.js?v=20261218a"></script>
+<script src="js/api.js?v=20261218a"></script>
+<script src="js/auth.js?v=20261218a"></script>
 <script>
   if (Auth.token() && Auth.user()) location.href = 'list.html';
   if (new URLSearchParams(location.search).get('expired')) document.getElementById('err').textContent = 'หมดเวลาเข้าระบบ กรุณาเข้าใหม่';
@@ -32,7 +32,7 @@
     if (!r.success) { document.getElementById('err').textContent = r.message; return; }
     Auth.save(r);
     // ไม่มีรหัสเซลล์ (ผู้ดูแล/ผู้ดู) → ไปหน้ารายการ · เซลล์ → ไปหน้าออกใบเสนอราคา
-    location.href = (r.user.role === 'view' || !r.user.sale_code) ? 'list.html' : 'quote.html';
+    location.href = 'list.html';   // หน้าแรกหลังเข้าระบบ = รายการ/รายงาน
   });
 </script>
 </body>

@@ -79,6 +79,32 @@
     if (tab === 'real') draw();
   }
 
+  // กราฟความสำเร็จต่อเซลล์: (1) % ปิดการขาย (2) ยอดขายจริงที่มาจากใบเสนอราคา เทียบยอดขายทั้งหมด
+  function chartsHtml(arr, vtxt) {
+    const xs = arr.filter(x => x.qn || x.sv);
+    if (!xs.length) return '';
+    const mil = v => v >= 1e6 ? (v / 1e6).toFixed(2) + ' ล้าน' : money0(v);
+    const lab = x => `<div class="cb-lab"><b>${esc(x.code || '-')}</b> <span class="mut">${esc(x.name)}</span></div>`;
+    const c1 = xs.slice().sort((a, b) => (b.qn ? b.mn / b.qn : -1) - (a.qn ? a.mn / a.qn : -1)).map(x => {
+      const p = x.qn ? Math.round(x.mn * 100 / x.qn) : 0;
+      return `<div class="cb-row" title="${esc(x.code)}: ขายได้ ${x.mn} จาก ${x.qn} ใบ">${lab(x)}
+        <div class="cb-track"><div class="cb-fill" style="width:${Math.max(p, x.mn ? 1 : 0)}%"></div></div>
+        <div class="cb-val"><b>${x.qn ? p + '%' : '-'}</b> <span class="mut">${x.mn}/${x.qn} ใบ</span></div></div>`;
+    }).join('');
+    const max = Math.max(...xs.map(x => x.sv), 1);
+    const c2 = xs.slice().sort((a, b) => b.sv - a.sv).map(x => {
+      const fq = x.mv + x.rv, w = x.sv / max * 100, wf = x.sv ? Math.min(fq / x.sv, 1) * w : 0;
+      return `<div class="cb-row" title="${esc(x.code)}: จากใบเสนอราคา ${money0(fq)} / ยอดขายจริง ${money0(x.sv)} (${vtxt})">${lab(x)}
+        <div class="cb-track cb-plain"><div class="cb-seg">${wf ? `<div class="cb-fill" style="width:${wf}%"></div>` : ''}${w - wf > 0.3 ? `<div class="cb-rest" style="width:${w - wf}%"></div>` : ''}</div></div>
+        <div class="cb-val"><b>${x.sv ? Math.round(fq * 100 / x.sv) + '%' : '-'}</b> <span class="mut">${mil(fq)} / ${mil(x.sv)}</span></div></div>`;
+    }).join('');
+    return `<div class="charts">
+      <div class="chart-card"><h4>🎯 % ปิดการขาย <span class="mut">ใบที่ขายได้ ÷ ใบที่เสนอ</span></h4>${c1}</div>
+      <div class="chart-card"><h4>💰 ยอดขายจริงที่มาจากใบเสนอราคา <span class="mut">(${vtxt})</span></h4>${c2}
+        <div class="cb-legend"><span><i class="cb-fill"></i> มาจากใบเสนอราคา (รวมสั่งซ้ำ)</span><span><i class="cb-rest"></i> ขายโดยไม่มีใบในระบบ</span></div></div>
+    </div>`;
+  }
+
   function drawReal(rows) {
     const y = Number($('f-year').value) || 0;
     if (pmKey !== y) { $('panel').innerHTML = '<div class="empty">กำลังโหลด...</div>'; loadReal(); return; }
@@ -108,6 +134,7 @@
     const arr = Object.values(g).sort((a, b) => b.sv - a.sv || b.qv - a.qv);
     const T = arr.reduce((t, x) => { ['qn', 'qv', 'mn', 'mv', 'rn', 'rv', 'sn', 'sv'].forEach(k => t[k] += x[k]); return t; }, { qn: 0, qv: 0, mn: 0, mv: 0, rn: 0, rv: 0, sn: 0, sv: 0 });
     let h = `<div class="vat-sw"><button class="btn btn-sm${vat ? '' : ' btn-primary'}" data-vat="0">ก่อน VAT</button><button class="btn btn-sm${vat ? ' btn-primary' : ''}" data-vat="1">รวม VAT</button></div>
+      ${chartsHtml(arr, vtxt)}
       <h3 class="sec">สรุปต่อเซลล์ <span class="mut">(ยอด${vtxt} · ยอดขายจริงจากชีต Premium UP)</span></h3>
       <table class="grid"><thead><tr><th>เซลล์</th><th class="r">ใบเสนอราคา</th><th class="r">มูลค่าเสนอ</th>
       <th class="r">ใบที่ขายได้จริง</th><th class="r">% ปิดการขาย</th><th class="r">ยอดขายจากใบเสนอราคา</th><th class="r">+ สั่งซ้ำ</th><th class="r">รวมยอดจากลูกค้าที่มีใบ</th>
@@ -186,7 +213,8 @@
         <th>รายการ</th>${th('list', 'owner_name', 'เซลล์')}${th('list', 'subtotal', 'ก่อน VAT', 'r')}${th('list', 'total', 'รวม VAT', 'r')}
         ${th('list', 'status', 'สถานะ')}<th></th></tr></thead><tbody>
       ${rows.map(q => `<tr>
-        <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a></td>
+        <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a>
+          ${q.hide_no || q.rev_count ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
         <td class="nowrap">${Doc.dmy(q.doc_date)}</td>
         <td>${esc(q.customer_name)}${q.tax_id ? `<div class="mut">${esc(q.tax_id)}</div>` : ''}</td>
         <td class="mut">${esc(q.items_text)}${q.item_count > 1 ? ` <span class="pill" style="background:#eef">${q.item_count} รายการ</span>` : ''}</td>
@@ -292,6 +320,11 @@
     const r = await Api.call('confirmSale', { doc_no: doc, so: so || '', mode }, { label: 'กำลังบันทึก...' });
     if (!r.success) { UI.alert(r.message); return; }
     UI.toast(mode === 'ok' ? `${doc} → ได้งาน (${so})` : mode === 'reject' ? 'ไม่จับคู่นี้อีก' : 'ยกเลิกการจับคู่แล้ว');
+    // ✗ ไม่ใช่ → ถามต่อว่ารู้เลข SO ที่ถูกไหม (ไม่รู้ก็ปิดได้ ใบจะกลับไปรอระบบหาคู่ใหม่)
+    if (mode === 'reject') {
+      const q = all.find(x => x.doc_no === doc);
+      if (await UI.confirm(`ใบ ${doc} มีเลข SO ที่ถูกต้องไหม?\nถ้ารู้ ใส่เลยได้ ระบบจะผูกยอดจริงให้`, 'ใส่เลข SO', 'ยังไม่รู้')) await UI.linkSO(doc, '', q && q.sale_code);
+    }
     await load(Number($('f-year').value));
     await loadReal();
   }

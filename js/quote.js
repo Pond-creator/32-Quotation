@@ -80,6 +80,7 @@
     document.querySelector('.legend').style.display = mode === 'edit' ? '' : 'none';
     paper.innerHTML = Doc.render(q, q.template, mode === 'edit' ? 'edit' : 'print');
     renderBar();
+    renderTools();
     if (mode !== 'edit') return;
     paper.querySelectorAll('textarea').forEach(autoGrow);
     docNoHint();
@@ -117,6 +118,101 @@
       if (!await UI.confirm('ล้างข้อมูลที่กรอกทั้งหมด แล้วเริ่มใบใหม่?', 'ล้างฟอร์ม')) return;
       clearDraft(); q = blank(); dirty = false; render(); peekNo();
     };
+  }
+
+  // ---------------- เครื่องมือด้านบน: ฟอร์มของฉัน · ซ่อนเลขที่ตอนพิมพ์ · ประวัติแก้ไข ----------------
+  function renderTools() {
+    const el = document.getElementById('q-tools');
+    if (!el) return;
+    const ed = mode === 'edit';
+    el.innerHTML = `${ed ? `<button class="btn btn-sm" id="t-forms">📑 ฟอร์มของฉัน</button>
+        <label class="chk" title="ใช้กับลูกค้าราชการ / ไม่ระบุตัวตน — ใบพิมพ์จะเว้นเลขที่และวันที่ว่างไว้ แต่ระบบยังรันเลขและเก็บวันที่ตามปกติ">
+          <input type="checkbox" id="t-hide"${q.template.hide_docno ? ' checked' : ''}> 🏛️ ไม่พิมพ์เลขที่/วันที่</label>` : q.template.hide_docno ? '<span class="tag">🏛️ ไม่พิมพ์เลขที่/วันที่</span>' : ''}
+      ${q.rev_count ? `<button class="btn btn-sm" id="t-revs">🕘 แก้ไขมาแล้ว ${q.rev_count} ครั้ง</button>` : ''}`;
+    const h = el.querySelector('#t-hide');
+    if (h) h.onchange = () => { q.template.hide_docno = h.checked; touch(); };
+    const f = el.querySelector('#t-forms');
+    if (f) f.onclick = openForms;
+    const rv = el.querySelector('#t-revs');
+    if (rv) rv.onclick = openRevs;
+  }
+
+  // แผงด้านขวา: ฟอร์มส่วนตัว (เก็บเฉพาะข้อความคงที่/เงื่อนไข ไม่เก็บลูกค้า สินค้า เลขที่)
+  async function openForms() {
+    document.querySelector('.drawer') && document.querySelector('.drawer').remove();
+    const d = document.createElement('div');
+    d.className = 'drawer';
+    document.body.appendChild(d);
+    let forms = [];
+    const draw = () => {
+      d.innerHTML = `<div class="drawer-head"><b>📑 ฟอร์มของฉัน</b><button class="btn btn-sm" data-x>✕</button></div>
+        <p class="mut note">ฟอร์มเก็บข้อความคงที่และเงื่อนไขในใบ (หัวบริษัท Note Delivery Payment บัญชีธนาคาร ฯลฯ) · ไม่เก็บลูกค้า สินค้า เลขที่ · เลขเอกสารยังรันตามปกติ</p>
+        <button class="btn btn-sm full" data-std>↺ ใช้ฟอร์มมาตรฐานของบริษัท</button>
+        <div class="drawer-list">${forms.length ? forms.map(x => `<div class="frm"><button class="btn btn-sm frm-use" data-use="${esc(x.id)}">${esc(x.name)}${x.template.hide_docno ? ' 🏛️' : ''}</button>
+          <button class="btn btn-sm" data-del="${esc(x.id)}" title="ลบฟอร์มนี้">🗑</button></div>`).join('') : '<p class="mut">ยังไม่มีฟอร์มที่บันทึกไว้</p>'}</div>
+        <label>บันทึกฟอร์มในหน้านี้เป็น<input id="frm-name" maxlength="60" placeholder="เช่น ราชการ / ลูกค้าต่างประเทศ"></label>
+        <button class="btn btn-primary btn-sm full" data-save>💾 บันทึกฟอร์ม</button>
+        <p class="mut note">ตั้งชื่อเดิม = บันทึกทับฟอร์มเดิม</p>`;
+      d.querySelector('[data-x]').onclick = () => d.remove();
+      d.querySelector('[data-std]').onclick = async () => {
+        if (!await UI.confirm('เปลี่ยนข้อความคงที่ในใบนี้กลับเป็นฟอร์มมาตรฐาน?\n(ลูกค้าและรายการสินค้าไม่เปลี่ยน)', 'ใช้ฟอร์มมาตรฐาน')) return;
+        q.template = clone(Auth.template() || {}); touch(); render(); UI.toast('ใช้ฟอร์มมาตรฐานแล้ว');
+      };
+      d.querySelectorAll('[data-use]').forEach(b => b.onclick = async () => {
+        const x = forms.find(y => y.id === b.dataset.use);
+        if (!await UI.confirm(`ใช้ฟอร์ม "${x.name}" กับใบนี้?\n(ลูกค้าและรายการสินค้าไม่เปลี่ยน)`, 'ใช้ฟอร์มนี้')) return;
+        q.template = Object.assign(clone(Auth.template() || {}), clone(x.template)); touch(); render(); UI.toast('ใช้ฟอร์ม ' + x.name + ' แล้ว');
+      });
+      d.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+        const x = forms.find(y => y.id === b.dataset.del);
+        if (!await UI.confirm(`ลบฟอร์ม "${x.name}"?`, 'ลบ')) return;
+        const r = await Api.call('deleteForm', { id: x.id }, { label: 'กำลังลบ...' });
+        if (r.success) { forms = r.forms; draw(); }
+      });
+      d.querySelector('[data-save]').onclick = async () => {
+        const name = d.querySelector('#frm-name').value.trim();
+        if (!name) return UI.alert('ตั้งชื่อฟอร์มก่อน');
+        if (forms.some(y => y.name === name) && !await UI.confirm(`มีฟอร์มชื่อ "${name}" แล้ว บันทึกทับไหม?`, 'บันทึกทับ')) return;
+        const r = await Api.call('saveForm', { name, template: q.template }, { label: 'กำลังบันทึกฟอร์ม...' });
+        if (!r.success) return UI.alert(r.message);
+        forms = r.forms; draw(); UI.toast('บันทึกฟอร์ม ' + name + ' แล้ว');
+      };
+    };
+    d.innerHTML = '<div class="drawer-head"><b>📑 ฟอร์มของฉัน</b></div><p class="mut">กำลังโหลด...</p>';
+    const r = await Api.call('listForms', {}, { silent: true });
+    if (r.success) forms = r.forms;
+    draw();
+  }
+
+  // ประวัติการแก้ไข: เทียบทีละเวอร์ชันว่าเปลี่ยนอะไร
+  async function openRevs() {
+    const r = await Api.call('getRevisions', { doc_no: q.original_doc_no || q.doc_no }, { label: 'กำลังโหลดประวัติ...' });
+    if (!r.success) return UI.alert(r.message);
+    const L = r.revisions, m = Doc.money;
+    const line = it => `${esc(String(it.description || '').split('\n')[0].slice(0, 60))} · ${it.qty} × ${m(it.unit_price)}`;
+    const diff = (a, b) => {
+      const out = [];
+      if (a.customer_name !== b.customer_name) out.push(`ลูกค้า: ${esc(a.customer_name)} → <b>${esc(b.customer_name)}</b>`);
+      if (a.doc_date !== b.doc_date) out.push(`วันที่: ${Doc.dmy(a.doc_date)} → <b>${Doc.dmy(b.doc_date)}</b>`);
+      if (a.contact !== b.contact || a.tel !== b.tel) out.push(`ผู้ติดต่อ: ${esc(a.contact || '-')} → <b>${esc(b.contact || '-')}</b>`);
+      const n = Math.max(a.items.length, b.items.length);
+      for (let i = 0; i < n; i++) {
+        const x = a.items[i], y = b.items[i];
+        if (!x) out.push(`➕ เพิ่มรายการ: <b>${line(y)}</b>`);
+        else if (!y) out.push(`➖ ลบรายการ: <s>${line(x)}</s>`);
+        else if (line(x) !== line(y)) out.push(`✏️ รายการ ${i + 1}: ${line(x)} → <b>${line(y)}</b>`);
+      }
+      if (JSON.stringify(a.terms) !== JSON.stringify(b.terms)) out.push('เงื่อนไข/ข้อความในใบเปลี่ยน');
+      if (a.hide !== b.hide) out.push(b.hide ? '🏛️ ตั้งเป็นไม่พิมพ์เลขที่/วันที่' : 'กลับมาพิมพ์เลขที่/วันที่');
+      if (a.subtotal !== b.subtotal) out.push(`ยอดก่อน VAT: ${m(a.subtotal)} → <b>${m(b.subtotal)}</b>`);
+      return out.length ? out.join('<br>') : '<span class="mut">ไม่มีความต่างที่สำคัญ</span>';
+    };
+    UI.modal(`<h3>🕘 ประวัติการแก้ไข ${esc(q.original_doc_no || q.doc_no)}</h3>
+      <div class="revs">${L.map((v, i) => `<div class="rev${v.current ? ' cur' : ''}">
+        <div><b>${v.current ? 'ฉบับปัจจุบัน' : 'ฉบับที่ ' + v.rev}</b> <span class="mut">· ${esc(String(v.edited_at || '').slice(0, 16))} ${esc(v.edited_by || '')}</span>
+          <span style="float:right">${m(v.subtotal)} บาท</span></div>
+        <div class="rev-d">${i === 0 ? `<span class="mut">ฉบับแรก · ${v.items.length} รายการ</span>` : diff(L[i - 1], v)}</div></div>`).join('')}</div>
+      <div class="modal-actions"><button class="btn btn-primary" onclick="this.closest('.modal-back').remove()">ปิด</button></div>`, { cls: 'wide' });
   }
 
   function refreshTotals() {

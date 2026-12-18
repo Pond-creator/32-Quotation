@@ -32,8 +32,8 @@ const Auth = (() => {
     if (!bar) return;
     const page = location.pathname.split('/').pop() || 'index.html';
     const links = [];
-    if (u.role !== 'view') links.push(['quote.html', '➕ ออกใบเสนอราคา']);
     links.push(['list.html', '📋 รายการ / รายงาน']);
+    if (u.role !== 'view') links.push(['quote.html', '➕ ออกใบเสนอราคา']);
     links.push(['customers.html', '🏢 ลูกค้า']);
     links.push(['acts.html', '📅 งานเซลล์']);
     if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);

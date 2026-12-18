@@ -93,6 +93,7 @@ const Doc = (() => {
   }
 
   function render(q, tpl, mode) {
+    const hideNo = mode !== 'edit' && tpl && tpl.hide_docno;   // ใบราชการ/ไม่ระบุ: ไม่พิมพ์เลขที่+วันที่ (ระบบยังรันเลขตามปกติ)
     tpl = tpl || {};
     const t = calc(q, tpl);
     const terms = tpl.terms || [];
@@ -110,9 +111,9 @@ const Doc = (() => {
       </div>
       <table class="info"><colgroup><col style="width:20%"><col style="width:31%"><col style="width:5%"><col style="width:21%"><col style="width:23%"></colgroup><tbody>
         <tr><th>CUSTOMER NAME/ชื่อลูกค้า</th><td colspan="2">${field(mode, q, 'customer_name', { list: 'dl-customers', ph: 'ชื่อบริษัทลูกค้า' })}</td>
-            <th>Doc No./เลขที่เอกสาร</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}<small id="docno-hint"></small></div>` : field(mode, q, 'doc_no', { prefix: ': ' })}</td></tr>
+            <th>Doc No./เลขที่เอกสาร</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}<small id="docno-hint"></small></div>` : hideNo ? ': ' : field(mode, q, 'doc_no', { prefix: ': ' })}</td></tr>
         <tr><th>ADDRESS/ ที่อยู่</th><td colspan="2" class="addr">${field(mode, q, 'address', { area: true, rows: 2, cls: 'pre' })}</td>
-            <th>DATE/วันที่</th><td>${field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
+            <th>DATE/วันที่</th><td>${hideNo ? ': ' : field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
         <tr><th>TAX ID/เลขประจำตัวผู้เสียภาษี</th><td colspan="2">${field(mode, q, 'tax_id', { ph: '13 หลัก' })}</td><th></th><td></td></tr>
         <tr><th>CONTACT/ผู้ติดต่อ</th><td colspan="2">${field(mode, q, 'contact')}</td>
             <th>SHIPPED FROM/ ส่งจาก</th><td>${field(mode, q, 'shipped_from', { prefix: ': ' })}</td></tr>
