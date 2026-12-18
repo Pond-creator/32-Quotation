@@ -24,6 +24,18 @@ const ActForm = (function () {
     return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
   }
 
+  // ช่องวันที่ วว/ดด/ปปปป + ปุ่ม 📅 เปิดปฏิทินให้กดเลือก (พิมพ์เองก็ยังได้)
+  function datePick(inp) {
+    if (!inp) return;
+    const w = document.createElement('div'); w.className = 'dp';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn dp-btn'; b.textContent = '📅'; b.title = 'เลือกจากปฏิทิน';
+    const h = document.createElement('input'); h.type = 'date'; h.className = 'dp-h'; h.tabIndex = -1;
+    w.append(b, h);
+    b.onclick = () => { h.value = parseDate(inp.value) || today(); try { h.showPicker(); } catch (e) { h.focus(); h.click(); } };
+    h.onchange = () => { if (h.value) { inp.value = Doc.dmy(h.value); inp.dispatchEvent(new Event('input', { bubbles: true })); } };
+  }
+
   // a = รายการเดิม (แก้ไข) หรือ { customer_name, contact } (สร้างใหม่) · names = รายชื่อลูกค้าให้เลือก
   // ผู้ดูแล: เลือกได้ว่านัดนี้อยู่ในแผนของเซลล์คนไหน (รายชื่อเซลล์โหลดครั้งเดียว)
   async function salesList() {
@@ -65,6 +77,7 @@ const ActForm = (function () {
       [...$('a-st').options].forEach(o => o.textContent = stText(o.value, $('a-type').value));
     };
     $('a-st').onchange = sync; $('a-type').onchange = sync; sync();
+    datePick($('a-plan')); datePick($('a-done'));
     $('a-cancel').onclick = m.close;
     if ($('a-del')) $('a-del').onclick = async () => {
       if (!(await UI.confirm(`ลบนัด "${a.customer_name || ''}" ทิ้งเลย?\n(ใช้กรณีลงผิด · นัดจะหายจากทุกรายการและสถิติ ถ้าแค่ไม่ได้ไปให้เลือก "ยกเลิกนัด" แทน)`, '🗑️ ลบเลย', 'ไม่ลบ'))) return;
@@ -90,5 +103,5 @@ const ActForm = (function () {
       if (onSaved) onSaved();
     };
   }
-  return { TYPES, ST, open, parseDate, today };
+  return { TYPES, ST, open, parseDate, today, datePick };
 })();

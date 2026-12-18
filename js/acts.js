@@ -83,6 +83,7 @@
       <label>หมายเหตุ<input id="r-note" maxlength="300" placeholder="ไม่บังคับ"></label>
       <div class="modal-actions"><button class="btn" data-x>ปิด</button><button class="btn btn-primary" data-ok>บันทึกเลื่อนนัด</button></div>`, { sticky: true });
     m.el.querySelector('[data-x]').onclick = m.close;
+    ActForm.datePick(m.el.querySelector('#r-date'));
     m.el.querySelector('[data-ok]').onclick = async () => {
       const d = ActForm.parseDate(m.el.querySelector('#r-date').value);
       if (!d) return UI.alert('ใส่วันนัดใหม่ให้ถูกต้อง (วว/ดด/ปปปป)');

@@ -201,3 +201,9 @@ td.pre-wrap { white-space: pre-wrap; max-width: 360px; }
 .card.pick.on { border: 2px solid var(--pri); box-shadow: 0 0 0 3px rgba(30, 64, 175, .12); padding: 13px 15px; }
 .sub-pick { cursor: pointer; text-decoration: underline dotted; border-radius: 6px; padding: 1px 4px; margin-left: -4px; }
 .sub-pick:hover, .sub-pick.on { background: #eef2ff; color: var(--pri); }
+
+/* ช่องวันที่ + ปุ่มปฏิทิน */
+.dp { display: flex; gap: 6px; align-items: stretch; position: relative; }
+.dp > input:first-child { flex: 1; min-width: 0; }
+.dp-btn { padding: 0 10px; font-size: 16px; }
+.dp-h { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
