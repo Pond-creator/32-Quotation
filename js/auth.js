@@ -33,7 +33,6 @@ const Auth = (() => {
     const page = location.pathname.split('/').pop() || 'index.html';
     const links = [];
     links.push(['list.html', '📋 รายการ / รายงาน']);
-    if (u.role !== 'view') links.push(['quote.html', '➕ ออกใบเสนอราคา']);
     links.push(['customers.html', '🏢 ลูกค้า']);
     links.push(['acts.html', '📅 นัดหมาย']);
     if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);
@@ -41,6 +40,7 @@ const Auth = (() => {
       <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}</div>
       <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
       <div class="me">
+        ${u.role !== 'view' ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}">➕ ออกใบเสนอราคา</a>` : ''}
         <span>${u.sale_code ? `<b>${esc(u.sale_code)}</b> · ` : ''}${esc(u.name)} <small>(${roleName(u.role)})</small></span>
         <button class="btn-ghost" id="btn-pw">เปลี่ยนรหัส</button>
         <button class="btn-ghost" id="btn-out">ออก</button>

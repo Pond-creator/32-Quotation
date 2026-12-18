@@ -36,6 +36,8 @@ h1, h2, h3 { margin: 0 0 10px; }
 .topbar nav a.active { background: rgba(255,255,255,.16); color: #fff; }
 .topbar .me { display: flex; align-items: center; gap: 10px; font-size: 14px; white-space: nowrap; }
 .topbar .me small { opacity: .7; }
+.topbar .btn-new { background: #2f6fed; color: #fff; text-decoration: none; padding: 7px 14px; border-radius: 7px; font-size: 15px; font-weight: 600; margin-right: 6px; }
+.topbar .btn-new:hover, .topbar .btn-new.active { background: #4a84f5; }
 .badge-mock { background: #ffb020; color: #000; font-size: 11px; padding: 2px 7px; border-radius: 10px; vertical-align: middle; }
 
 /* หน้ากรอกใบเสนอราคา */
