@@ -9,7 +9,8 @@
   const SIDE = { cust: '👤 ฝั่งลูกค้า', internal: '🏭 ฝั่งภายใน' };
   let D = null;
   if (user.role === 'sales') $('f-code').style.display = 'none';
-  if (['admin', 'sales'].indexOf(user.role) < 0) $('b-add').style.display = 'none';
+  const canOpen = ['admin', 'sales'].includes(user.role) || !!user.support;   // เซลล์ / ผู้ดูแล / ฝ่าย Support เปิดใบได้
+  if (!canOpen) $('b-add').style.display = 'none';
 
   async function load() {
     apply(await Api.call('listIssues', {}, { label: 'กำลังโหลดใบแจ้งปัญหา...', cache: true, onFresh: apply }));
@@ -47,7 +48,7 @@
       + card('side', 'cust', '👤 ฝั่งลูกค้า', n(i => i.side === 'cust'), 'ปัญหาจากลูกค้า')
       + card('side', 'internal', '🏭 ฝั่งภายใน', n(i => i.side === 'internal'), 'การผลิต / แผนกภายใน');
 
-    if (!rows.length) { $('panel').innerHTML = `<div class="empty">${D.issues.length ? 'ไม่มีใบแจ้งปัญหาตามเงื่อนไขนี้' : 'ยังไม่มีใบแจ้งปัญหา' + (['admin', 'sales'].includes(user.role) ? ' — กด ➕ แจ้งปัญหา' : '')}</div>`; return; }
+    if (!rows.length) { $('panel').innerHTML = `<div class="empty">${D.issues.length ? 'ไม่มีใบแจ้งปัญหาตามเงื่อนไขนี้' : 'ยังไม่มีใบแจ้งปัญหา' + (canOpen ? ' — กด ➕ แจ้งปัญหา' : '')}</div>`; return; }
     const canEdit = i => i.status !== 'done' && (user.role === 'admin' || String(i.owner_id) === String(user.id));
     $('panel').innerHTML = `<table class="grid"><thead><tr><th>วันที่</th><th>ลูกค้า</th><th>ปัญหาที่พบ</th><th>สาเหตุ</th><th>เกี่ยวข้องกับ</th><th>วิธีแก้ที่เสนอ</th><th>เซลล์</th><th>สถานะ / วิธีแก้</th><th></th></tr></thead><tbody>
       ${rows.map(i => `<tr>
