@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>แจ้งปัญหา — ใบเสนอราคา</title>
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261219a">
+</head>
+<body>
+<header id="topbar" class="topbar"></header>
+<main class="page">
+  <div class="filters">
+    <select id="f-st" title="สถานะ"><option value="">ทุกสถานะ</option><option value="open">🔴 ยังไม่แก้</option><option value="done">✅ แก้แล้ว</option></select>
+    <select id="f-side" title="เกี่ยวข้องกับ"><option value="">ทุกฝ่าย</option><option value="cust">👤 ฝั่งลูกค้า</option><option value="internal">🏭 ฝั่งภายใน</option></select>
+    <select id="f-code" title="เซลล์"><option value="">เซลล์ทุกคน</option></select>
+    <input type="search" id="f-q" placeholder="ค้นหา ลูกค้า / ปัญหา / สาเหตุ / แผนก">
+    <button class="btn btn-primary" id="b-add">➕ แจ้งปัญหา</button>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="panel" id="panel"></div>
+</main>
+<script src="js/config.js?v=20261219a"></script>
+<script src="js/api.js?v=20261219a"></script>
+<script src="js/auth.js?v=20261219a"></script>
+<script src="js/doc.js?v=20261219a"></script>
+<script src="js/issues.js?v=20261219a"></script>
+</body>
+</html>

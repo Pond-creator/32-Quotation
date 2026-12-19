@@ -35,13 +35,14 @@ const Auth = (() => {
     links.push(['list.html', '📋 รายการ / รายงาน']);
     links.push(['customers.html', '🏢 ลูกค้า']);
     links.push(['acts.html', '📅 นัดหมาย']);
+    links.push(['issues.html', '🛠️ แจ้งปัญหา']);
     if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);
     bar.innerHTML = `
       <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}</div>
       <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
       <div class="me">
         ${u.role !== 'view' ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}">➕ ออกใบเสนอราคา</a>` : ''}
-        <span>${u.sale_code ? `<b>${esc(u.sale_code)}</b> · ` : ''}${esc(u.name)} <small>(${roleName(u.role)})</small></span>
+        <span>${u.sale_code ? `<b>${esc(u.sale_code)}</b> · ` : ''}${esc(u.name)} <small>(${roleName(u.role, u.support)})</small></span>
         <button class="btn-ghost" id="btn-pw">เปลี่ยนรหัส</button>
         <button class="btn-ghost" id="btn-out">ออก</button>
       </div>`;
@@ -68,7 +69,7 @@ const Auth = (() => {
     };
   }
 
-  const roleName = r => ({ admin: 'ผู้ดูแล', sales: 'เซลล์', view: 'ดูอย่างเดียว' }[r] || r);
+  const roleName = (r, sup) => sup && r !== 'admin' ? 'Support' : ({ admin: 'ผู้ดูแล', sales: 'เซลล์', view: 'ดูอย่างเดียว' }[r] || r);
   return { token, setToken, user, template, save, logout, require, roleName };
 })();
 

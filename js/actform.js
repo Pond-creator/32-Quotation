@@ -4,6 +4,7 @@
 const ActForm = (function () {
   const TYPES = { visit: '🤝 นัดเข้าพบ', gift: '🎁 นัดมอบของขวัญ', present: '📊 นัดนำเสนอ', call: '📞 โทรติดตาม', other: '📝 อื่นๆ' };
   const ST = { plan: 'นัดไว้', done: 'ทำแล้ว', cancel: 'ยกเลิก' };
+  const TIMES = ['', ...Array.from({ length: 29 }, (_, i) => String(7 + Math.floor(i / 2)).padStart(2, '0') + ':' + (i % 2 ? '30' : '00'))];   // 07:00 - 21:00 ทุก 30 นาที
   // ข้อความสถานะตามหัวข้อ ให้อ่านแล้วเข้าใจทันที
   const DONE_TXT = { visit: '✅ เข้าพบแล้ว', gift: '✅ มอบของขวัญแล้ว', present: '✅ นำเสนอแล้ว', call: '✅ โทรแล้ว', other: '✅ ทำเสร็จแล้ว' };
   const stText = (k, type) => k === 'done' ? DONE_TXT[type] || DONE_TXT.other : k === 'plan' ? '📅 นัดไว้ (ยังไม่ได้ไป)' : '❌ ยกเลิกนัด';
@@ -60,7 +61,9 @@ const ActForm = (function () {
           <option value="${esc(me.id)}"${!curOwner || String(curOwner) === String(me.id) ? ' selected' : ''}>ตัวเอง (${esc(me.name || '')})</option>
           ${sellers.filter(u => String(u.id) !== String(me.id)).map(u => `<option value="${esc(u.id)}"${String(curOwner) === String(u.id) ? ' selected' : ''}>${esc(u.sale_code)} · ${esc(u.name)}</option>`).join('')}</select></label>` : ''}
         <label>หัวข้อ<select id="a-type">${Object.keys(TYPES).map(k => `<option value="${k}"${(a.type || 'visit') === k ? ' selected' : ''}>${TYPES[k]}</option>`).join('')}</select></label>
-        <label>ผู้ติดต่อ<input id="a-contact" value="${esc(a.contact || '')}" placeholder="ชื่อ / เบอร์"></label>
+        <label>ผู้ติดต่อ<input id="a-contact" value="${esc(a.contact || '')}" placeholder="ชื่อผู้ติดต่อ"></label>
+        <label>เบอร์โทรผู้ติดต่อ<input id="a-phone" value="${esc(a.phone || '')}" placeholder="เช่น 081-234-5678" inputmode="tel"></label>
+        <label>เวลานัด<select id="a-time">${TIMES.map(t => `<option value="${t}"${String(a.plan_time || '') === t ? ' selected' : ''}>${t || 'ไม่ระบุเวลา (ทั้งวัน)'}</option>`).join('')}${a.plan_time && !TIMES.includes(a.plan_time) ? `<option selected>${esc(a.plan_time)}</option>` : ''}</select></label>
         <label>วันที่นัด (วว/ดด/ปปปป)<input id="a-plan" value="${Doc.dmy(a.plan_date || today())}"></label>
         <label>ไปมาแล้วหรือยัง<select id="a-st">${Object.keys(ST).filter(k => !isNew || k !== 'cancel').map(k => `<option value="${k}"${st === k ? ' selected' : ''}>${stText(k, a.type || 'visit')}</option>`).join('')}</select></label>
         <label class="full">รายละเอียด / สิ่งที่จะคุย<textarea id="a-note" rows="2">${esc(a.note || '')}</textarea></label>
@@ -95,7 +98,7 @@ const ActForm = (function () {
       if ($('a-done').value.trim() && !done) { $('a-err').textContent = 'วันที่ทำจริงไม่ถูกต้อง'; return; }
       if ($('a-st').value === 'cancel' && !(await UI.confirm('ยกเลิกนัดนี้? (จะหายจากรายการ)'))) return;
       const r = await Api.call('saveAct', { act: { id: a.id || '', type: $('a-type').value, customer_name: $('a-cust').value.trim(),
-        contact: $('a-contact').value, plan_date: plan, done_date: done, status: $('a-st').value,
+        contact: $('a-contact').value, phone: $('a-phone').value, plan_time: $('a-time').value, plan_date: plan, done_date: done, status: $('a-st').value,
         note: $('a-note').value, result: $('a-res').value, assign_id: $('a-owner') ? $('a-owner').value : '' } }, { label: 'กำลังบันทึก...' });
       if (!r.success) { $('a-err').textContent = r.message; return; }
       m.close();

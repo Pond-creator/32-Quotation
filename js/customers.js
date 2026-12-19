@@ -143,9 +143,10 @@
       ผู้ติดต่อ: ${esc(L.contact || '-')} ${L.ph ? '· <span id="d-ph">' + esc(L.ph) + '</span>' : ''} ${L.line ? '· ไลน์/เฟส ' + esc(L.line) : ''} ${L.biz ? '· ' + esc(L.biz) : ''}</p>
       ${L.notes.length ? `<div class="notes">${L.notes.map(n => `<div><span class="mut">${Doc.dmy(n.d)}</span> ${esc(n.t)}</div>`).join('')}</div>` : ''}`);
     if (Q) h += sec(`📄 ใบเสนอราคา (${Q.n} ใบ · ${money0(Q.value)} บาท)`, `<table class="grid"><tbody>${Q.docs.map(q => `<tr><td><a href="quote.html?doc=${encodeURIComponent(q.no)}">${esc(q.no)}</a></td><td>${Doc.dmy(q.d)}</td><td class="r">${Doc.money(q.v)}</td><td>${QST[q.st] || q.st}</td></tr>`).join('')}</tbody></table>`);
+    if (A && A.people && A.people.length) h += sec('👥 ผู้ติดต่อ (จากนัดหมาย)', `<p>${A.people.map(esc).join(' · ')}</p>`);
     h += sec('📅 นัดหมาย', A ? `<p>ทำแล้ว: ${['visit', 'gift', 'present', 'call', 'other'].map(k => `${ActForm.TYPES[k]} ${A[k] || 0}`).join(' · ')}<br>
       ${A.next ? `นัดถัดไป <b>${Doc.dmy(A.next)}</b> ${ActForm.TYPES[A.nextType] || ''}` : 'ยังไม่มีนัดถัดไป'} · <a href="acts.html?q=${encodeURIComponent(c.name)}">ดูทั้งหมด</a></p>` : '<p class="mut">ยังไม่มีการบันทึก</p>');
-    const canPh = (L && L.ph) || Q;
+    const canPh = (L && L.ph) || Q || (A && A.hasPh);
     if (canPh) h += `<div id="d-phs"></div>`;
     const m = UI.modal(h + `<div class="modal-actions">${canPh ? '<button class="btn" id="d-phone" style="margin-right:auto" title="ดึงเบอร์เต็มของลูกค้ารายนี้ (ระบบบันทึกว่าใครดู)">📞 ดูเบอร์</button>' : ''}<button class="btn" id="d-close">ปิด</button>${user.role !== 'view' ? '<button class="btn btn-primary" id="d-plan">➕ เพิ่มนัด</button>' : ''}</div>`, { cls: 'wide' });
     m.el.querySelector('#d-close').onclick = m.close;
@@ -165,7 +166,7 @@
     };
   }
   function plan(c) {
-    ActForm.open({ customer_name: c.name, sale_code: (c.codes || [])[0] || '', contact: c.lead ? [c.lead.contact, c._ph || c.lead.ph].filter(Boolean).join(' ') : '' }, () => load(), D.customers.map(x => x.name));
+    ActForm.open({ customer_name: c.name, sale_code: (c.codes || [])[0] || '', contact: c.lead ? c.lead.contact || '' : '', phone: c._ph || '' }, () => load(), D.customers.map(x => x.name));
   }
 
   $('panel').addEventListener('click', e => {

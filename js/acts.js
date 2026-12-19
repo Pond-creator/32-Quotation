@@ -125,8 +125,8 @@
 
     const canEdit = a => user.role === 'admin' || (user.role === 'sales' && String(a.owner_id) === String(user.id));
     const table = (arr, showRes) => `<table class="grid"><thead><tr><th>วันที่</th><th>หัวข้อ</th><th>ลูกค้า</th><th>${showRes ? 'ผลที่ได้ / ปัญหาลูกค้า' : 'รายละเอียด'}</th><th>เซลล์</th><th></th></tr></thead><tbody>
-      ${arr.map(a => `<tr><td class="nowrap">${Doc.dmy(dateOf(a))}${dateInfo(a)}</td><td class="nowrap">${T[a.type] || a.type}</td>
-        <td>${esc(a.customer_name)}${a.contact ? `<div class="mut">${esc(a.contact)}</div>` : ''}</td>
+      ${arr.map(a => `<tr><td class="nowrap">${Doc.dmy(dateOf(a))}${a.plan_time && a.status !== 'done' ? ` <b>${esc(a.plan_time)}</b>` : ''}${dateInfo(a)}</td><td class="nowrap">${T[a.type] || a.type}</td>
+        <td>${esc(a.customer_name)}${a.contact || a.phone ? `<div class="mut">${esc([a.contact, a.phone].filter(Boolean).join(' · '))}</div>` : ''}</td>
         <td class="pre-wrap">${esc(showRes ? (a.result || a.note) : a.note)}</td><td class="nowrap">${a.sale_code ? `<b>${esc(a.sale_code)}</b> · ` : ''}${esc(a.owner_name)}</td>
         <td class="nowrap">${canEdit(a) ? (a.status === 'plan' ? `<button class="btn btn-sm btn-primary" data-done="${esc(a.id)}">✓ บันทึกผล</button> <button class="btn btn-sm" data-resched="${esc(a.id)}">📅 เลื่อนนัด</button> ` : '') + `<button class="btn btn-sm" data-edit="${esc(a.id)}">แก้ไข</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
     if (late.length) h += `<h3 class="sec">⏰ เลยวันนัดแล้ว ยังไม่บันทึกผล (${late.length})</h3>` + table(late);

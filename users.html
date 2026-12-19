@@ -7,7 +7,7 @@
 <title>ผู้ใช้ — ใบเสนอราคา</title>
 <link rel="icon" href="favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261218s">
+<link rel="stylesheet" href="css/style.css?v=20261219a">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
@@ -18,9 +18,9 @@
   เซลล์ =ออกใบเสนอราคาและเห็นเฉพาะใบของตัวเอง · ดูอย่างเดียว = เห็นทุกใบแต่แก้ไม่ได้ · ผู้ดูแล = ทำได้ทุกอย่าง<br>
   ปิดใช้งาน = เข้าระบบไม่ได้ทันที (ข้อมูลเดิมยังอยู่ครบ)</p>
 </main>
-<script src="js/config.js?v=20261218s"></script>
-<script src="js/api.js?v=20261218s"></script>
-<script src="js/auth.js?v=20261218s"></script>
+<script src="js/config.js?v=20261219a"></script>
+<script src="js/api.js?v=20261219a"></script>
+<script src="js/auth.js?v=20261219a"></script>
 <script>
 (async function () {
   const me = Auth.require(['admin']);
@@ -36,7 +36,7 @@
   function draw() {
     panel.innerHTML = `<table class="grid"><thead><tr><th>ชื่อผู้ใช้</th><th>รหัสเซลล์</th><th>ชื่อ</th><th>บรรทัดผู้ขายในใบเสนอราคา</th><th>บทบาท</th><th>สถานะ</th><th></th></tr></thead><tbody>
       ${users.map((u, i) => `<tr><td><b>${esc(u.username)}</b></td><td>${u.sale_code ? `<b>${esc(u.sale_code)}</b> <span class="mut">QT${esc(u.sale_code)}${new Date().getFullYear()}xxxx</span>` : '<span class="mut">-</span>'}</td><td>${esc(u.name)}</td><td class="mut">${esc(u.seller_line)}</td>
-        <td>${Auth.roleName(u.role)}</td><td>${u.active ? '<span style="color:var(--ok)">ใช้งาน</span>' : '<span style="color:var(--bad)">ปิดใช้งาน</span>'}</td>
+        <td>${Auth.roleName(u.role)}${u.support ? ' · <b>Support</b>' : ''}${u.email ? '<div class="mut">📅 ' + esc(u.email) + '</div>' : ''}</td><td>${u.active ? '<span style="color:var(--ok)">ใช้งาน</span>' : '<span style="color:var(--bad)">ปิดใช้งาน</span>'}</td>
         <td><button class="btn btn-sm" data-i="${i}">แก้ไข</button></td></tr>`).join('')}</tbody></table>`;
   }
   function edit(u) {
@@ -49,10 +49,11 @@
         ${!isNew && u.sale_code ? '<br><span class="warn">เปลี่ยนรหัส = ใบใหม่ใช้รหัสใหม่ เริ่มนับ 0001 · ใบเก่าคงเลขเดิม</span>' : ''}</p>
       <label>ชื่อ<input id="m-name" value="${esc(u.name || '')}" placeholder="เช่น ศุภดนัย"></label>
       <label>บรรทัดผู้ขายในใบเสนอราคา<input id="m-seller" value="${esc(u.seller_line || '')}" placeholder="ผู้ขาย คุณศุภดนัย"></label>
-      <label>อีเมล<input id="m-email" value="${esc(u.email || '')}"></label>
+      <label>Gmail (นัดหมายจะขึ้นใน Google Calendar ของคนนี้)<input id="m-email" value="${esc(u.email || '')}" placeholder="name@gmail.com" autocomplete="off"></label>
       <label>เบอร์โทร<input id="m-phone" value="${esc(u.phone || '')}"></label>
       <label class="full">ชื่อเล่นในชีต PM-INFO (คอลัมน์ Sale · หลายชื่อคั่นด้วย ,)<input id="m-nick" value="${esc(u.nickname || '')}" placeholder="เช่น หญิง หรือ พี่แป๊ะ, แป๊ะ"></label>
       <label>บทบาท<select id="m-role">${['sales', 'view', 'admin'].map(r => `<option value="${r}"${(u.role || 'sales') === r ? ' selected' : ''}>${Auth.roleName(r)}</option>`).join('')}</select></label>
+      <label class="full" id="m-sup-w" style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input id="m-sup" type="checkbox" style="width:auto;margin:0"${u.support ? ' checked' : ''}> ฝ่าย Support — อ่านใบแจ้งปัญหาทั้งหมด และกด "แก้ปัญหาแล้ว" ได้</label>
       <label>${isNew ? 'รหัสผ่าน (อย่างน้อย 8 ตัว)' : 'รหัสผ่านใหม่ (ว่าง = ไม่เปลี่ยน)'}<input id="m-pw" type="text" autocomplete="off"></label>
       ${isNew ? '' : `<label class="full" style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input id="m-active" type="checkbox" style="width:auto;margin:0"${u.active ? ' checked' : ''}${u.id === me.id ? ' disabled' : ''}> ใช้งานอยู่</label>`}
       </div>
@@ -66,11 +67,13 @@
     m.el.querySelector('#m-seller').addEventListener('input', e => e.target.dataset.touched = 1);
     const codeIn = m.el.querySelector('#m-code'), codeShow = () => m.el.querySelector('#m-code-show').textContent = codeIn.value.toUpperCase() || '(รหัสเซลล์)';
     codeIn.addEventListener('input', codeShow); codeShow();
+    const roleSel = m.el.querySelector('#m-role'), supSync = () => m.el.querySelector('#m-sup-w').style.display = roleSel.value === 'sales' ? 'none' : 'flex';
+    roleSel.addEventListener('change', supSync); supSync();
     m.el.querySelector('#m-cancel').onclick = m.close;
     m.el.querySelector('#m-ok').onclick = async () => {
       const a = m.el.querySelector('#m-active');
       const r = await Api.call('saveUser', { user: { id: u.id, username: v('m-username'), name: v('m-name'), sale_code: (v('m-code') || '').trim().toUpperCase(), seller_line: v('m-seller'),
-        email: v('m-email'), phone: v('m-phone'), nickname: v('m-nick'), role: v('m-role'), password: v('m-pw'), active: a ? a.checked : true } }, { label: 'กำลังบันทึกผู้ใช้...' });
+        email: v('m-email'), phone: v('m-phone'), nickname: v('m-nick'), role: v('m-role'), support: m.el.querySelector('#m-sup').checked, password: v('m-pw'), active: a ? a.checked : true } }, { label: 'กำลังบันทึกผู้ใช้...' });
       if (!r.success) { m.el.querySelector('#m-err').textContent = r.message; return; }
       users = r.users; draw(); m.close(); UI.toast('บันทึกแล้ว');
     };
