@@ -48,6 +48,10 @@ const Auth = (() => {
         <button class="btn-ghost" id="btn-out" title="ออกจากระบบ"><span class="lg">ออก</span><span class="sm">🚪</span></button>
       </div>`;
     bar.querySelector('#btn-out').onclick = () => logout();
+    // มือถือ: เลื่อนเมนูให้เห็นหน้าที่อยู่ · ปัดถึงขวาสุดแล้วเอาเงาจางออก
+    const nav = bar.querySelector('nav'), navEnd = () => nav.classList.toggle('end', nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4);
+    nav.addEventListener('scroll', navEnd, { passive: true });
+    requestAnimationFrame(() => { const a = nav.querySelector('a.active'); if (a && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - 12; navEnd(); });
     const net = bar.querySelector('#net');
     const paint = () => {
       const s = Api.netStatus();

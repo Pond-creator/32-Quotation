@@ -288,6 +288,10 @@
 
   // ---------- events ----------
   $('tabs').addEventListener('click', e => { if (e.target.dataset.t) setTab(e.target.dataset.t); });
+  // มือถือ: เลื่อนแท็บที่เลือกให้อยู่ในจอ · ปัดถึงขวาสุดแล้วเอาเงาจางออก
+  $('tabs').addEventListener('click', e => { if (e.target.dataset.t) e.target.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }); });
+  const tabsEnd = () => { const t = $('tabs'); t.classList.toggle('end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 4); };
+  $('tabs').addEventListener('scroll', tabsEnd, { passive: true }); tabsEnd();
   ['f-month', 'f-owner', 'f-status'].forEach(id => $(id).addEventListener('change', draw));
   $('f-q').addEventListener('input', () => { clearTimeout(draw.t); draw.t = setTimeout(draw, 200); });
   $('f-year').addEventListener('change', () => load(Number($('f-year').value)));
