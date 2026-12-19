@@ -13,7 +13,9 @@
   if (user.role === 'sales') $('f-code').style.display = 'none';
 
   async function load(refresh) {
-    const r = await Api.call('customers360', { refresh: !!refresh }, { label: 'กำลังรวมข้อมูลลูกค้าจาก PM-INFO + ยอดขาย...', timeout: 120000 });
+    apply(await Api.call('customers360', { refresh: !!refresh }, { label: 'กำลังรวมข้อมูลลูกค้าจาก PM-INFO + ยอดขาย...', timeout: 120000, cache: true, onFresh: apply }));
+  }
+  function apply(r) {
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     D = r;
     const codes = [...new Set(D.customers.flatMap(c => c.codes))].sort();

@@ -12,7 +12,9 @@
   if (['admin', 'sales'].indexOf(user.role) < 0) $('b-add').style.display = 'none';
 
   async function load() {
-    const r = await Api.call('listIssues', {}, { label: 'กำลังโหลดใบแจ้งปัญหา...' });
+    apply(await Api.call('listIssues', {}, { label: 'กำลังโหลดใบแจ้งปัญหา...', cache: true, onFresh: apply }));
+  }
+  function apply(r) {
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     D = r;
     const codes = [...new Set(D.issues.map(i => i.sale_code).filter(Boolean))].sort();
@@ -64,7 +66,7 @@
   // รายชื่อลูกค้าให้เลือก (โหลดครั้งแรกที่เปิดฟอร์ม · พิมพ์เองได้)
   async function custNames() {
     if (custNames.v) return custNames.v;
-    const r = await Api.call('customers360', {}, { label: 'กำลังโหลดรายชื่อลูกค้า...', timeout: 120000 });
+    const r = await Api.call('customers360', {}, { label: 'กำลังโหลดรายชื่อลูกค้า...', timeout: 120000, cache: true });
     custNames.v = [...new Set((r.success ? r.customers.map(c => c.name) : []).concat(D.issues.map(i => i.customer_name).filter(Boolean)))];
     return custNames.v;
   }

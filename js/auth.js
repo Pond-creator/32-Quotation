@@ -15,6 +15,7 @@ const Auth = (() => {
   }
   function logout(expired) {
     Object.values(K).forEach(k => localStorage.removeItem(k));
+    try { Api.clearCache(); sessionStorage.removeItem('qt_net'); } catch (e) {}
     Object.keys(localStorage).filter(k => k.startsWith('qt_draft')).forEach(k => localStorage.removeItem(k));
     location.href = 'index.html' + (expired ? '?expired=1' : '');
   }

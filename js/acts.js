@@ -18,7 +18,9 @@
   if (qp) $('f-q').value = qp;
 
   async function load() {
-    const r = await Api.call('listActs', {}, { label: 'กำลังโหลดนัดหมาย...' });
+    apply(await Api.call('listActs', {}, { label: 'กำลังโหลดนัดหมาย...', cache: true, onFresh: apply }));
+  }
+  function apply(r) {
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     D = r;
     const cur = new Date().getFullYear();
@@ -36,7 +38,7 @@
   // ดึงชื่อลูกค้าทั้งหมดไว้ให้เลือก (ครั้งแรกที่กดเพิ่มนัด)
   async function allNames() {
     if (allNames.v) return allNames.v;
-    const r = await Api.call('customers360', {}, { label: 'กำลังโหลดรายชื่อลูกค้า...', timeout: 120000 });
+    const r = await Api.call('customers360', {}, { label: 'กำลังโหลดรายชื่อลูกค้า...', timeout: 120000, cache: true });
     allNames.v = r.success ? [...new Set(r.customers.map(c => c.name).concat(names))] : names;
     return allNames.v;
   }

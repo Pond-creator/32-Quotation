@@ -18,8 +18,11 @@
   const savedTab = sessionStorage.getItem('qt_tab');
   if (savedTab) setTab(savedTab, true);
 
-  async function load(year) {
-    const r = await Api.call('listQuotes', { year: year || '' }, { label: 'กำลังโหลดรายการ...' });
+  async function load(year, fresh) {
+    const same = () => !$('f-year').options.length || (Number($('f-year').value) || 0) === (Number(year) || 0);   // เปลี่ยนปีไปแล้ว → ไม่เอาข้อมูลปีเก่ามาทับ
+    applyList(await Api.call('listQuotes', { year: year || '' }, { label: 'กำลังโหลดรายการ...', cache: true, fresh, onFresh: r => { if (same()) applyList(r, year); } }), year);
+  }
+  function applyList(r, year) {
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     all = r.quotes;
     const sel = $('f-year');
@@ -74,9 +77,8 @@
   // ---------- เทียบยอดขายจริง (ดึงจากชีต Premium UP แบบอ่านอย่างเดียว) ----------
   async function loadReal(refresh) {
     const y = Number($('f-year').value) || 0;
-    const r = await Api.call('salesMatch', { year: y, refresh: !!refresh }, { label: 'กำลังดึงยอดขายจริงจาก Premium UP...' });
-    pm = r; pmKey = y;
-    if (tab === 'real') draw();
+    const apply = r => { if ((Number($('f-year').value) || 0) !== y) return; pm = r; pmKey = y; if (tab === 'real') draw(); };
+    apply(await Api.call('salesMatch', { year: y, refresh: !!refresh }, { label: 'กำลังดึงยอดขายจริงจาก Premium UP...', cache: true, onFresh: apply }));
   }
 
   // กราฟความสำเร็จต่อเซลล์: (1) % ปิดการขาย (2) ยอดขายจริงที่มาจากใบเสนอราคา เทียบยอดขายทั้งหมด
@@ -295,7 +297,7 @@
   ['f-month', 'f-owner', 'f-status'].forEach(id => $(id).addEventListener('change', draw));
   $('f-q').addEventListener('input', () => { clearTimeout(draw.t); draw.t = setTimeout(draw, 200); });
   $('f-year').addEventListener('change', () => load(Number($('f-year').value)));
-  $('b-reload').onclick = async () => { await load(Number($('f-year').value)); if (tab === 'real') loadReal(true); };
+  $('b-reload').onclick = async () => { await load(Number($('f-year').value), true); if (tab === 'real') loadReal(true); };
 
   $('panel').addEventListener('click', e => {
     const h = e.target.closest('th[data-sort]');

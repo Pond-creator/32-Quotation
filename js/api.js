@@ -50,7 +50,43 @@ const Api = (() => {
     setTimeout(() => { if (!loaderCount) loaderEl.classList.remove('show'); }, 180);
   }
 
+  // ---------- จำข้อมูลล่าสุดไว้ในแท็บนี้ (เปิดเมนูซ้ำ = เห็นทันที แล้วอัปเดตเงียบๆ) ----------
+  // opts.cache: ใช้ข้อมูลที่จำไว้ก่อน แล้วดึงใหม่เบื้องหลัง → ถ้าต่างจากเดิมเรียก opts.onFresh(ข้อมูลใหม่)
+  // เก็บใน sessionStorage (ปิดแท็บ = หาย · ออกจากระบบ = ล้าง) · แยกตาม user · ไม่จำเบอร์โทร
+  // ทำคำสั่งบันทึก/แก้ไขใดๆ → ล้างที่จำไว้ทั้งหมด หน้าถัดไปจึงเห็นของที่เพิ่งบันทึกทันที
+  const READ = ['listQuotes', 'salesMatch', 'customers360', 'listActs', 'listIssues', 'listUsers', 'ping', 'me', 'custPhone'];
+  const CP = 'qt_c:';
+  // กด F5 / รีเฟรช = อยากได้ข้อมูลล่าสุด → ไม่ใช้ที่จำไว้ (เฉพาะการเปิดหน้าครั้งนั้น)
+  const RELOAD = (() => { try { return performance.getEntriesByType('navigation')[0].type === 'reload'; } catch (e) { return false; } })();
+  function clearCache() { try { Object.keys(sessionStorage).filter(k => k.startsWith(CP)).forEach(k => sessionStorage.removeItem(k)); } catch (e) {} }
+  function ckey(action, data) {
+    const d = Object.assign({}, data); delete d.refresh;
+    const u = (typeof Auth !== 'undefined' && Auth.user()) || {};
+    return CP + (u.id || '') + ':' + action + ':' + JSON.stringify(d);
+  }
+  function cget(k) { try { const s = sessionStorage.getItem(k); return s ? { s, r: JSON.parse(s) } : null; } catch (e) { return null; } }
+  function cput(k, r) {
+    const c = Object.assign({}, r); delete c.newToken;
+    const s = JSON.stringify(c);
+    try { sessionStorage.setItem(k, s); } catch (e) { try { sessionStorage.removeItem(k); } catch (_) {} }   // ใหญ่เกินที่เก็บ → ข้ามไป
+    return s;
+  }
+
   async function call(action, data = {}, opts = {}) {
+    if (!READ.includes(action)) clearCache();
+    if (opts.cache) {
+      const key = ckey(action, data), sub = Object.assign({}, opts, { cache: false });
+      const hit = !data.refresh && !opts.fresh && !RELOAD && cget(key);
+      if (hit) {
+        call(action, data, Object.assign(sub, { silent: true })).then(r => {
+          if (r && r.success && cput(key, r) !== hit.s && opts.onFresh) opts.onFresh(r);
+        });
+        return hit.r;
+      }
+      const r = await call(action, data, sub);
+      if (r && r.success) cput(key, r);
+      return r;
+    }
     const body = Object.assign({ action, token: Auth.token() }, data);
     if (!opts.silent) loader(true, opts.label);
     const t0 = Date.now();
@@ -101,5 +137,5 @@ const Api = (() => {
   }
   function netStatus() { try { return JSON.parse(sessionStorage.getItem('qt_net') || 'null'); } catch (e) { return null; } }
 
-  return { call, useMock, netStatus };
+  return { call, useMock, netStatus, clearCache };
 })();
