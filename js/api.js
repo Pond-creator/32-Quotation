@@ -53,6 +53,8 @@ const Api = (() => {
   async function call(action, data = {}, opts = {}) {
     const body = Object.assign({ action, token: Auth.token() }, data);
     if (!opts.silent) loader(true, opts.label);
+    const t0 = Date.now();
+    let ok = false;
     try {
       let res;
       if (useMock) {
@@ -73,6 +75,7 @@ const Api = (() => {
         try { res = JSON.parse(text); }
         catch (_) { res = { success: false, message: 'เซิร์ฟเวอร์ตอบกลับผิดปกติ ลองใหม่อีกครั้ง' }; }
       }
+      ok = true;
       if (res.newToken) Auth.setToken(res.newToken);
       if (res.code === 'AUTH' && !opts.keepOnAuthFail) Auth.logout(true);
       return res;
@@ -83,8 +86,20 @@ const Api = (() => {
       return { success: false, message: msg };
     } finally {
       if (!opts.silent) loader(false);
+      netMark(action, Date.now() - t0, ok);
     }
   }
 
-  return { call, useMock };
+  // ---------- สถานะการเชื่อมต่อ (จุดสีมุมขวาบน) ----------
+  // จำเวลาตอบของคำสั่งล่าสุด · 🟢 < 3 วิ · 🟠 3-8 วิ · 🔴 > 8 วิ หรือเชื่อมต่อไม่ได้
+  // คำสั่งที่อ่านชีตโปรเจกต์อื่น (หน้าลูกค้า/เทียบยอด/ดูเบอร์) ช้าเป็นปกติ → ไม่เอามาตัดสินความไว
+  const HEAVY = ['customers360', 'salesMatch', 'custPhone'];
+  function netMark(action, ms, ok) {
+    if (HEAVY.includes(action) && ok) return;
+    try { sessionStorage.setItem('qt_net', JSON.stringify({ ms, ok, at: Date.now() })); } catch (e) {}
+    window.dispatchEvent(new Event('qt-net'));
+  }
+  function netStatus() { try { return JSON.parse(sessionStorage.getItem('qt_net') || 'null'); } catch (e) { return null; } }
+
+  return { call, useMock, netStatus };
 })();

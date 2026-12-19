@@ -42,11 +42,25 @@ const Auth = (() => {
       <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
       <div class="me">
         ${u.role !== 'view' ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}">➕ ออกใบเสนอราคา</a>` : ''}
+        <span class="net" id="net" title="ความไวการเชื่อมต่อกับ Google · กดเพื่อวัดใหม่"></span>
         <span>${u.sale_code ? `<b>${esc(u.sale_code)}</b> · ` : ''}${esc(u.name)} <small>(${roleName(u.role, u.support)})</small></span>
         <button class="btn-ghost" id="btn-pw">เปลี่ยนรหัส</button>
         <button class="btn-ghost" id="btn-out">ออก</button>
       </div>`;
     bar.querySelector('#btn-out').onclick = () => logout();
+    const net = bar.querySelector('#net');
+    const paint = () => {
+      const s = Api.netStatus();
+      if (!s) { net.innerHTML = '⚪'; net.title = 'ยังไม่ได้วัดความไว · กดเพื่อวัด'; return; }
+      const sec = (s.ms / 1000).toFixed(1);
+      const [dot, txt] = !s.ok ? ['🔴', 'เชื่อมต่อไม่ได้'] : s.ms < 3000 ? ['🟢', 'เร็ว'] : s.ms < 8000 ? ['🟠', 'ช้าลงนิดหน่อย'] : ['🔴', 'ช้ามาก'];
+      net.innerHTML = `${dot} <small>${s.ok ? sec + ' วิ' : 'หลุด'}</small>`;
+      net.title = `ความไวการเชื่อมต่อ: ${txt} (${sec} วินาที) · กดเพื่อวัดใหม่`;
+    };
+    paint();
+    window.addEventListener('qt-net', paint);
+    net.onclick = async () => { net.innerHTML = '⏳'; await Api.call('ping', {}, { silent: true }); paint(); };
+    if (!Api.netStatus()) Api.call('ping', {}, { silent: true });
     bar.querySelector('#btn-pw').onclick = changePasswordDialog;
   }
 

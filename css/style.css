@@ -207,3 +207,7 @@ td.pre-wrap { white-space: pre-wrap; max-width: 360px; }
 .dp > input:first-child { flex: 1; min-width: 0; }
 .dp-btn { padding: 0 10px; font-size: 16px; }
 .dp-h { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+
+/* จุดสถานะการเชื่อมต่อ */
+.topbar .net { cursor: pointer; font-size: 13px; white-space: nowrap; user-select: none; }
+.topbar .net small { opacity: .8; }
