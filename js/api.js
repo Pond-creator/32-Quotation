@@ -64,11 +64,36 @@ const Api = (() => {
     const u = (typeof Auth !== 'undefined' && Auth.user()) || {};
     return CP + (u.id || '') + ':' + action + ':' + JSON.stringify(d);
   }
-  function cget(k) { try { const s = sessionStorage.getItem(k); return s ? { s, r: JSON.parse(s) } : null; } catch (e) { return null; } }
-  function cput(k, r) {
+  // บีบอัด (gzip) ก่อนจำ — ข้อมูลภาษาไทยเล็กลงราว 10 เท่า จึงจำได้ทุกหน้าในพื้นที่ ~5 MB ของเบราว์เซอร์
+  const ZIP = typeof CompressionStream !== 'undefined';
+  async function pack(s) {
+    if (!ZIP) return 'J' + s;
+    const u8 = new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return 'Z' + btoa(bin);
+  }
+  async function unpack(v) {
+    if (v[0] !== 'Z') return v.slice(1);
+    const bin = atob(v.slice(1)), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }
+  async function cget(k) {
+    try { const v = sessionStorage.getItem(k); if (!v) return null; const s = await unpack(v); return { s, r: JSON.parse(s) }; }
+    catch (e) { return null; }
+  }
+  async function cput(k, r) {
     const c = Object.assign({}, r); delete c.newToken;
     const s = JSON.stringify(c);
-    try { sessionStorage.setItem(k, s); } catch (e) { try { sessionStorage.removeItem(k); } catch (_) {} }   // ใหญ่เกินที่เก็บ → ข้ามไป
+    try {
+      const v = await pack(s);
+      try { sessionStorage.setItem(k, v); }
+      catch (e) {   // เต็ม → ทิ้งของหน้าอื่นที่จำไว้ แล้วลองใหม่ · ยังไม่พอ = ไม่จำหน้านี้
+        Object.keys(sessionStorage).filter(x => x.startsWith(CP) && x !== k).forEach(x => sessionStorage.removeItem(x));
+        try { sessionStorage.setItem(k, v); } catch (_) { sessionStorage.removeItem(k); }
+      }
+    } catch (e) {}
     return s;
   }
 
@@ -76,15 +101,15 @@ const Api = (() => {
     if (!READ.includes(action)) clearCache();
     if (opts.cache) {
       const key = ckey(action, data), sub = Object.assign({}, opts, { cache: false });
-      const hit = !data.refresh && !opts.fresh && !RELOAD && cget(key);
+      const hit = !data.refresh && !opts.fresh && !RELOAD && await cget(key);
       if (hit) {
-        call(action, data, Object.assign(sub, { silent: true })).then(r => {
-          if (r && r.success && cput(key, r) !== hit.s && opts.onFresh) opts.onFresh(r);
+        call(action, data, Object.assign(sub, { silent: true })).then(async r => {
+          if (r && r.success && (await cput(key, r)) !== hit.s && opts.onFresh) opts.onFresh(r);
         });
         return hit.r;
       }
       const r = await call(action, data, sub);
-      if (r && r.success) cput(key, r);
+      if (r && r.success) await cput(key, r);
       return r;
     }
     const body = Object.assign({ action, token: Auth.token() }, data);

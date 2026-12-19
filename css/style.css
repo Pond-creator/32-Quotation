@@ -298,3 +298,8 @@ td.pre-wrap { white-space: pre-wrap; max-width: 360px; }
   .topbar nav { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
   .topbar nav.end { -webkit-mask-image: none; mask-image: none; }
 }
+
+/* เลขเวอร์ชัน + เวลาปรับปรุง ใต้ชื่อระบบ */
+.topbar .brand { line-height: 1.15; }
+.topbar .brand .ver { display: block; font-size: 10.5px; font-weight: 400; opacity: .55; letter-spacing: .2px; }
+@media (max-width: 640px) { .topbar .brand .ver { font-size: 10px; } }

@@ -1,6 +1,8 @@
 // ============================================================
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
+// เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
+const APP_BUILD = { v: '20261219i', at: '19/12/2026 11:00' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -39,7 +41,7 @@ const Auth = (() => {
     links.push(['issues.html', '🛠️ แจ้งปัญหา']);
     if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);
     bar.innerHTML = `
-      <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}</div>
+      <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}<span class="ver" title="เวอร์ชันหน้าเว็บ ${APP_BUILD.v} · ปรับปรุงล่าสุด ${APP_BUILD.at}">อัปเดต ${APP_BUILD.at}</span></div>
       <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
       <div class="me">
         ${u.role !== 'view' ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}" title="ออกใบเสนอราคา">➕ <span class="lg">ออกใบเสนอราคา</span><span class="sm">ใบใหม่</span></a>` : ''}
@@ -60,7 +62,7 @@ const Auth = (() => {
       const sec = (s.ms / 1000).toFixed(1);
       const [dot, txt] = !s.ok ? ['🔴', 'เชื่อมต่อไม่ได้'] : s.ms < 3000 ? ['🟢', 'เร็ว'] : s.ms < 8000 ? ['🟠', 'ช้าลงนิดหน่อย'] : ['🔴', 'ช้ามาก'];
       net.innerHTML = `${dot} <small>${s.ok ? sec + ' วิ' : 'หลุด'}</small>`;
-      net.title = `ความไวการเชื่อมต่อ: ${txt} (${sec} วินาที) · กดเพื่อวัดใหม่`;
+      net.title = `ความไวการเชื่อมต่อ: ${txt} (${sec} วินาที) · กดเพื่อวัดใหม่ · เวอร์ชัน ${APP_BUILD.v} (${APP_BUILD.at})`;
     };
     paint();
     window.addEventListener('qt-net', paint);
