@@ -41,11 +41,11 @@ const Auth = (() => {
       <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}</div>
       <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
       <div class="me">
-        ${u.role !== 'view' ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}">➕ ออกใบเสนอราคา</a>` : ''}
+        ${u.role !== 'view' ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}" title="ออกใบเสนอราคา">➕ <span class="lg">ออกใบเสนอราคา</span><span class="sm">ใบใหม่</span></a>` : ''}
         <span class="net" id="net" title="ความไวการเชื่อมต่อกับ Google · กดเพื่อวัดใหม่"></span>
-        <span>${u.sale_code ? `<b>${esc(u.sale_code)}</b> · ` : ''}${esc(u.name)} <small>(${roleName(u.role, u.support)})</small></span>
-        <button class="btn-ghost" id="btn-pw">เปลี่ยนรหัส</button>
-        <button class="btn-ghost" id="btn-out">ออก</button>
+        <span class="who" title="${esc(u.name)} (${roleName(u.role, u.support)})">${u.sale_code ? `<b>${esc(u.sale_code)}</b><span class="lg"> · </span>` : ''}<span class="${u.sale_code ? 'lg' : ''}">${esc(u.name)}</span> <small>(${roleName(u.role, u.support)})</small></span>
+        <button class="btn-ghost" id="btn-pw" title="เปลี่ยนรหัส"><span class="lg">เปลี่ยนรหัส</span><span class="sm">🔑</span></button>
+        <button class="btn-ghost" id="btn-out" title="ออกจากระบบ"><span class="lg">ออก</span><span class="sm">🚪</span></button>
       </div>`;
     bar.querySelector('#btn-out').onclick = () => logout();
     const net = bar.querySelector('#net');
@@ -63,6 +63,23 @@ const Auth = (() => {
     if (!Api.netStatus()) Api.call('ping', {}, { silent: true });
     bar.querySelector('#btn-pw').onclick = changePasswordDialog;
   }
+
+  // ---------- มือถือ: ตาราง → การ์ด (ติดป้ายหัวคอลัมน์ให้ทุกช่องอัตโนมัติ · CSS จัดเป็นการ์ดเฉพาะจอแคบ) ----------
+  function labelTables() {
+    document.querySelectorAll('table.grid').forEach(t => {
+      const hr = t.tHead && t.tHead.rows[0];
+      if (!hr) return;
+      t.classList.add('mcard');
+      const L = [...hr.cells].flatMap(c => Array(c.colSpan).fill(c.textContent.replace(/[▲▼]/g, '').trim()));
+      [...t.tBodies, t.tFoot].filter(Boolean).forEach(b => [...b.rows].forEach(r => {
+        let i = 0;
+        [...r.cells].forEach(c => { if (c.colSpan === 1 && !c.hasAttribute('data-l')) c.setAttribute('data-l', L[i] || ''); i += c.colSpan; });
+      }));
+    });
+  }
+  let lblQ = false;
+  new MutationObserver(() => { if (!lblQ) { lblQ = true; requestAnimationFrame(() => { lblQ = false; labelTables(); }); } })
+    .observe(document.documentElement, { childList: true, subtree: true });
 
   function changePasswordDialog() {
     const m = UI.modal(`
