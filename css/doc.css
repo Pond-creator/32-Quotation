@@ -73,6 +73,8 @@
 .signs .s-top { margin-bottom: 4px; }
 .signs .s-name { margin-top: auto; margin-bottom: 2px; }
 .signs .s-bot { margin-top: 2px; }
+.signs .s-sign { margin-top: auto; max-height: 17mm; max-width: 80%; object-fit: contain; display: block; }
+.signs .s-sign + .s-name { margin-top: 0; }
 .signs .s-col:first-child .s-bot { margin-top: auto; }
 .signs .s-col:first-child { position: relative; }
 .signs .s-col:first-child .stamp { position: absolute; right: -9mm; top: 9mm; margin: 0; }

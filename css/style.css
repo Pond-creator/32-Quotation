@@ -331,3 +331,8 @@ td.pre-wrap { white-space: pre-wrap; max-width: 360px; }
 .topbar .brand { line-height: 1.15; }
 .topbar .brand .ver { display: block; font-size: 10.5px; font-weight: 400; opacity: .55; letter-spacing: .2px; }
 @media (max-width: 640px) { .topbar .brand .ver { font-size: 10px; } }
+/* ลายเซ็น */
+.sig-pad { width: 100%; height: auto; aspect-ratio: 600 / 220; border: 1.5px dashed #9fb3d9; border-radius: 10px; background: #fff; touch-action: none; cursor: crosshair; display: block; }
+.sig-tools { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.sig-cur { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
+.sig-cur img { max-height: 60px; max-width: 60%; border: 1px solid var(--line); border-radius: 8px; padding: 4px; background: #fff; }

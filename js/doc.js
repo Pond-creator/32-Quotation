@@ -168,6 +168,7 @@ const Doc = (() => {
         </div>
         <div class="s-col">
           <div class="s-top">${fixed(mode, tpl.sign_company, 'sign_company')}</div>
+          ${q.sign_on && q.sign_data ? `<img class="s-sign" src="${q.sign_data}" alt="">` : ''}
           <div class="s-name">${esc(q.seller_line || '')}</div>
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>

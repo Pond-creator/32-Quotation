@@ -12,7 +12,8 @@
   const paper = document.getElementById('paper');
   const bar = document.getElementById('action-bar');
   const fileInput = document.getElementById('file-img');
-  let q = null, mode = 'edit', dirty = false, customers = [], industries = [], imgTarget = -1;
+  let q = null, mode = 'edit', dirty = false, customers = [], industries = [], imgTarget = -1, mySign = null;
+  const isMine = () => !q.original_doc_no || String(q.owner_id) === String(user.id);
 
   const today = () => {
     const d = new Date();
@@ -66,6 +67,14 @@
   }
 
   render();
+  if (mode === 'edit' && user.role !== 'view') {     // ลายเซ็นของฉัน (จำไว้ในแท็บ) · ใบใหม่ที่มีลายเซ็นแล้ว = ใส่ให้เลย
+    Api.call('getSign', {}, { silent: true, cache: true }).then(r => {
+      if (!r.success) return;
+      mySign = r.sign || '';
+      if (!q.original_doc_no && q.sign_on === undefined && mySign) { q.sign_on = true; q.sign_data = mySign; render(); }
+      else renderTools();
+    });
+  }
   if (mode === 'edit') {
     if (q.auto_no) peekNo();
     Api.call('customers', {}, { silent: true }).then(r => {
@@ -126,6 +135,80 @@
     };
   }
 
+  // ---------------- ลายเซ็นของฉัน: เซ็นบนจอ (เมาส์/นิ้ว) หรืออัปโหลดรูป · ตั้งครั้งเดียวใช้ทุกใบ ----------------
+  function openSign() {
+    return new Promise(done => {
+      const m = UI.modal(`<h3>✍️ ลายเซ็นของฉัน</h3>
+        <p class="hint">เซ็นในกรอบด้วยเมาส์หรือนิ้ว หรืออัปโหลดรูปลายเซ็น (พื้นขาว) · ระบบตัดพื้นขาวออกให้ · เก็บแบบส่วนตัว ใส่ได้เฉพาะใบของคุณเอง</p>
+        ${mySign ? `<div class="sig-cur"><span class="mut">ลายเซ็นปัจจุบัน</span><img src="${mySign}" alt=""></div>` : ''}
+        <canvas id="sig-c" class="sig-pad" width="600" height="220"></canvas>
+        <div class="sig-tools"><button class="btn btn-sm" id="sig-clear">🧽 ล้างกรอบ</button>
+          <button class="btn btn-sm" id="sig-up">📁 อัปโหลดรูป</button><input type="file" id="sig-f" accept="image/*" style="display:none">
+          ${mySign ? '<button class="btn btn-sm" id="sig-del" style="margin-left:auto;color:var(--bad)">🗑️ ลบลายเซ็น</button>' : ''}</div>
+        <p class="err" id="sig-err"></p>
+        <div class="modal-actions"><button class="btn" id="sig-no">ยกเลิก</button><button class="btn btn-primary" id="sig-ok">บันทึกลายเซ็น</button></div>`, { cls: 'wide' });
+      const c = m.el.querySelector('#sig-c'), g = c.getContext('2d');
+      let drawn = false, last = null;
+      const clear = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); drawn = false; };
+      clear();
+      const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+      c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); last = pos(e); drawn = true; g.beginPath(); g.arc(last[0], last[1], 1.4, 0, 7); g.fillStyle = '#10204a'; g.fill(); });
+      c.addEventListener('pointermove', e => {
+        if (!last) return;
+        const p = pos(e);
+        g.strokeStyle = '#10204a'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke(); last = p;
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => c.addEventListener(t, () => last = null));
+      m.el.querySelector('#sig-clear').onclick = clear;
+      const fi = m.el.querySelector('#sig-f');
+      m.el.querySelector('#sig-up').onclick = () => fi.click();
+      fi.onchange = () => {
+        const file = fi.files[0]; if (!file) return;
+        const img = new Image();
+        img.onload = () => { clear(); const s = Math.min(c.width / img.width, c.height / img.height); const w = img.width * s, h = img.height * s;
+          g.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h); drawn = true; URL.revokeObjectURL(img.src); };
+        img.src = URL.createObjectURL(file);
+      };
+      const finish = v => { m.close(); done(v); };
+      m.el.querySelector('#sig-no').onclick = () => finish(false);
+      const del = m.el.querySelector('#sig-del');
+      if (del) del.onclick = async () => {
+        if (!(await UI.confirm('ลบลายเซ็นของคุณ?\n(ใบที่บันทึกไปแล้วยังมีลายเซ็นเดิม)', '🗑️ ลบ'))) return;
+        const r = await Api.call('setSign', { image: '' }, { label: 'กำลังลบ...' });
+        if (!r.success) { m.el.querySelector('#sig-err').textContent = r.message; return; }
+        mySign = ''; Api.clearCache(); if (isMine()) { q.sign_on = false; q.sign_data = ''; } render(); finish(false);
+      };
+      m.el.querySelector('#sig-ok').onclick = async () => {
+        if (!drawn) { m.el.querySelector('#sig-err').textContent = 'ยังไม่ได้เซ็น หรืออัปโหลดรูป'; return; }
+        const data = cleanSign(c);
+        if (!data) { m.el.querySelector('#sig-err').textContent = 'ไม่พบเส้นลายเซ็นในกรอบ'; return; }
+        const r = await Api.call('setSign', { image: data }, { label: 'กำลังบันทึกลายเซ็น...' });
+        if (!r.success) { m.el.querySelector('#sig-err').textContent = r.message; return; }
+        mySign = r.sign; Api.clearCache();
+        if (isMine()) { q.sign_on = true; q.sign_data = mySign; touch(); }
+        render(); UI.toast('บันทึกลายเซ็นแล้ว ✓'); finish(true);
+      };
+    });
+  }
+  // ตัดขอบว่าง + ทำพื้นขาวให้โปร่งใส → PNG (วางทับเส้นในใบได้สวย)
+  function cleanSign(c) {
+    const g = c.getContext('2d'), { width: W, height: H } = c, d = g.getImageData(0, 0, W, H), px = d.data;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, lum = (px[i] + px[i + 1] + px[i + 2]) / 3;
+      if (lum > 215) px[i + 3] = 0;                       // พื้นขาว → โปร่งใส
+      else { px[i + 3] = Math.min(255, (255 - lum) * 1.6); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return '';
+    const pad = 6; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+    const t = document.createElement('canvas'); t.width = x1 - x0 + 1; t.height = y1 - y0 + 1;
+    const tg = t.getContext('2d'), tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
+    tmp.getContext('2d').putImageData(d, 0, 0);
+    tg.drawImage(tmp, x0, y0, t.width, t.height, 0, 0, t.width, t.height);
+    return t.toDataURL('image/png');
+  }
+
   // ---------------- เครื่องมือด้านบน: ฟอร์มของฉัน · ซ่อนเลขที่ตอนพิมพ์ · ประวัติแก้ไข ----------------
   function renderTools() {
     const el = document.getElementById('q-tools');
@@ -135,7 +218,10 @@
         <label class="chk" title="ใช้กับลูกค้าราชการ / ไม่ระบุตัวตน — ใบพิมพ์จะเว้นเลขที่และวันที่ว่างไว้ แต่ระบบยังรันเลขและเก็บวันที่ตามปกติ">
           <input type="checkbox" id="t-hide"${q.template.hide_docno ? ' checked' : ''}> 🏛️ ไม่พิมพ์เลขที่/วันที่</label>
         <label class="chk" title="ลูกค้าต่างประเทศ / สถานทูต / ยกเว้นภาษี — ใบนี้ VAT 0%">
-          <input type="checkbox" id="t-novat"${noVat() ? ' checked' : ''}> 🌏 ไม่คิด VAT</label>`
+          <input type="checkbox" id="t-novat"${noVat() ? ' checked' : ''}> 🌏 ไม่คิด VAT</label>
+        ${isMine() || q.sign_data ? `<label class="chk" title="ใส่ลายเซ็นในช่อง AUTHORIZED SIGNATURE (ของเจ้าของใบเท่านั้น)">
+          <input type="checkbox" id="t-sign"${q.sign_on ? ' checked' : ''}> ✍️ ใส่ลายเซ็น</label>` : ''}
+        ${isMine() && user.role !== 'view' ? `<button class="btn btn-sm" id="t-signset">${mySign ? '✍️ ลายเซ็นของฉัน' : '✍️ ตั้งลายเซ็น'}</button>` : ''}`
         : (q.template.hide_docno ? '<span class="tag">🏛️ ไม่พิมพ์เลขที่/วันที่</span> ' : '') + (noVat() ? '<span class="tag">🌏 ไม่คิด VAT</span>' : '')}
       ${q.rev_count ? `<button class="btn btn-sm" id="t-revs">🕘 แก้ไขมาแล้ว ${q.rev_count} ครั้ง</button>` : ''}`;
     const nv = el.querySelector('#t-novat');
@@ -144,6 +230,15 @@
     if (h) h.onchange = () => { q.template.hide_docno = h.checked; touch(); };
     const f = el.querySelector('#t-forms');
     if (f) f.onclick = openForms;
+    const sg = el.querySelector('#t-sign');
+    if (sg) sg.onchange = async () => {
+      if (sg.checked && isMine() && !mySign) { sg.checked = false; if (!(await openSign())) return; sg.checked = true; }
+      q.sign_on = sg.checked;
+      if (q.sign_on && isMine() && mySign) q.sign_data = mySign;
+      touch(); render();
+    };
+    const ss = el.querySelector('#t-signset');
+    if (ss) ss.onclick = openSign;
     const rv = el.querySelector('#t-revs');
     if (rv) rv.onclick = openRevs;
   }
@@ -475,6 +570,7 @@
 
     const payload = clone(q);
     payload.items = items.map(it => it.image_id ? Object.assign({}, it, { image_data: undefined }) : it);
+    delete payload.sign_data; payload.sign_on = !!q.sign_on;
     const r = await Api.call('saveQuote', { quote: payload }, { label: 'กำลังบันทึก...', keepOnAuthFail: true });
     if (!r.success) {
       if (r.code === 'AUTH') { await UI.alert('หมดเวลาเข้าระบบ — ข้อมูลที่กรอกเก็บไว้ในเครื่องแล้ว\nเข้าระบบใหม่แล้วกดกู้คืนได้'); writeDraft(); Auth.logout(true); return false; }
