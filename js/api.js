@@ -164,3 +164,6 @@ const Api = (() => {
 
   return { call, useMock, netStatus, clearCache };
 })();
+
+// ติดตั้งเป็นแอปได้ (คอม/มือถือ) — sw.js ไม่แคชข้อมูลใดๆ
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

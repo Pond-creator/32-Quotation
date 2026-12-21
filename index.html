@@ -6,8 +6,14 @@
 <meta name="robots" content="noindex, nofollow">
 <title>เข้าสู่ระบบ — ใบเสนอราคา</title>
 <link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#18284a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ใบเสนอราคา">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261221j">
+<link rel="stylesheet" href="css/style.css?v=20261221k">
 </head>
 <body>
 <div class="login-wrap">
@@ -18,11 +24,13 @@
     <label>รหัสผ่าน<input id="p" name="password" type="password" autocomplete="current-password" required></label>
     <p class="err" id="err"></p>
     <button class="btn btn-primary btn-lg" type="submit">เข้าสู่ระบบ</button>
+    <a href="install.html" id="inst-link" style="display:block;text-align:center;margin-top:14px;font-size:14px">📲 ติดตั้งเป็นแอป (คอม / มือถือ)</a>
   </form>
+  <script>if ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone) document.getElementById('inst-link').style.display = 'none';</script>
 </div>
-<script src="js/config.js?v=20261221j"></script>
-<script src="js/api.js?v=20261221j"></script>
-<script src="js/auth.js?v=20261221j"></script>
+<script src="js/config.js?v=20261221k"></script>
+<script src="js/api.js?v=20261221k"></script>
+<script src="js/auth.js?v=20261221k"></script>
 <script>
   // หน้าแรกหลังเข้าระบบ: เซลล์ → นัดหมาย (งานประจำวัน) · ผู้ดูแล/ผู้ดู → รายการ/รายงาน
   const home = u => u && u.role === 'sales' ? 'acts.html' : 'list.html';
