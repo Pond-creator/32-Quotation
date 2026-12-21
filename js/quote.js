@@ -47,7 +47,7 @@
         tel: src.tel, email: src.email, industry: src.industry || '', shipped_from: src.shipped_from, payment: src.payment,
         items: src.items.map(it => ({ code: it.code, description: it.description, qty: it.qty, unit_price: it.unit_price,
                                        image_id: it.image_id, image_data: it.image_data, img_w: it.img_w,
-                                       image2_id: it.image2_id, image2_data: it.image2_data })),
+                                       image2_id: it.image2_id, image2_data: it.image2_data, img2_w: it.img2_w, img2_x: it.img2_x, img2_y: it.img2_y })),
         template: src.template
       });
       dirty = true;
@@ -566,6 +566,7 @@
     }
     const tr = t.closest('tr.it');
     if (!tr) return;
+    if (img2Moved) { img2Moved = false; return; }      // เพิ่งลากย้าย/ขยายรูปที่ 2 → ไม่เปิดเลือกรูป
     const i = +tr.dataset.i;
     if (t.classList.contains('row-del')) {
       const it = q.items[i];
@@ -579,7 +580,7 @@
       [q.items[i + 1], q.items[i]] = [q.items[i], q.items[i + 1]]; rerenderItems(); touch();
     } else if (t.classList.contains('img-x')) {
       e.stopPropagation();
-      if (t.closest('.img-drop2')) { delete q.items[i].image2_data; delete q.items[i].image2_id; }
+      if (t.closest('.img-drop2')) ['image2_data', 'image2_id', 'img2_w', 'img2_x', 'img2_y'].forEach(k => delete q.items[i][k]);
       else { delete q.items[i].image_data; delete q.items[i].image_id; delete q.items[i].img_w; }
       rerenderItems(); Doc.applyCols(paper, q.items); touch();
     } else if (t.closest('.img-rs')) {
@@ -592,7 +593,7 @@
   // ลากมุม ⇲ ปรับขนาดรูป: ขยายไปทางขวา → คอลัมน์รูปกว้างขึ้น DESCRIPTION แคบลง (ทั้งใบเท่ากัน) · ดับเบิลคลิก = ขนาดปกติ
   paper.addEventListener('pointerdown', e => {
     const h = e.target.closest('.img-rs');
-    if (!h || mode !== 'edit') return;
+    if (!h || mode !== 'edit' || h.classList.contains('img-rs2')) return;
     e.preventDefault(); e.stopPropagation();
     const tr = h.closest('tr.it'), i = +tr.dataset.i, it = q.items[i];
     const W = paper.querySelector('table.items').getBoundingClientRect().width;
@@ -608,9 +609,53 @@
     const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); box.classList.remove('rs-on'); touch(); };
     h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
   });
+  // รูปที่ 2: ลากรูป = ย้ายตำแหน่งในช่อง (ซ้าย-ขวา / ลง) · ลากมุม ⇲ = ปรับขนาด
+  let img2Moved = false;
+  paper.addEventListener('pointerdown', e => {
+    if (mode !== 'edit') return;
+    const box = e.target.closest('.img-drop2.has');
+    if (!box) return;
+    const im = box.querySelector('img'), rs = e.target.closest('.img-rs2');
+    if (!rs && e.target !== im) return;
+    e.preventDefault(); e.stopPropagation();
+    const it = q.items[+box.closest('tr.it').dataset.i];
+    const W = box.clientWidth - 6, br = box.getBoundingClientRect(), r0 = im.getBoundingClientRect();
+    if (!Number(it.img2_w)) {                     // ครั้งแรก: จำขนาด/ตำแหน่งปัจจุบันไว้ก่อน รูปจะได้ไม่กระโดด
+      it.img2_w = Math.round(Math.min(100, r0.width / W * 100) * 10) / 10;
+      const free = W - r0.width;
+      it.img2_x = free > 1 ? Math.round((r0.left - br.left - box.clientLeft - 3) / free * 1000) / 10 : 0;
+    }
+    const sx = e.clientX, sy = e.clientY, w0 = Number(it.img2_w), x0 = Number(it.img2_x) || 0, y0 = Number(it.img2_y) || 0, MM = 96 / 25.4;
+    const cap = rs || im; cap.setPointerCapture(e.pointerId);
+    box.classList.add('rs-on');
+    const move = ev => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 3) img2Moved = true;
+      if (rs) it.img2_w = Math.round(Math.min(100, Math.max(10, w0 + dx / W * 100)) * 10) / 10;
+      else {
+        const free = W * (1 - w0 / 100);
+        it.img2_x = free > 1 ? Math.round(Math.min(100, Math.max(0, x0 + dx / free * 100)) * 10) / 10 : 0;
+        it.img2_y = Math.round(Math.min(80, Math.max(0, y0 + dy / MM)) * 2) / 2;
+      }
+      im.setAttribute('style', Doc.img2Css(it));
+    };
+    const up = () => {
+      cap.removeEventListener('pointermove', move); cap.removeEventListener('pointerup', up); cap.removeEventListener('pointercancel', up);
+      box.classList.remove('rs-on'); touch();
+      setTimeout(() => { img2Moved = false; }, 300);
+    };
+    cap.addEventListener('pointermove', move); cap.addEventListener('pointerup', up); cap.addEventListener('pointercancel', up);
+  });
+
   paper.addEventListener('dblclick', e => {
     const h = e.target.closest('.img-rs');
     if (!h || mode !== 'edit') return;
+    if (h.classList.contains('img-rs2')) {
+      const it = q.items[+h.closest('tr.it').dataset.i];
+      ['img2_w', 'img2_x', 'img2_y'].forEach(k => delete it[k]);
+      h.closest('.img-drop2').querySelector('img').setAttribute('style', Doc.img2Css(it)); touch();
+      UI.toast('รูปที่ 2 กลับเป็นขนาด/ตำแหน่งปกติ'); return;
+    }
     delete q.items[+h.closest('tr.it').dataset.i].img_w;
     Doc.applyCols(paper, q.items); paper.querySelectorAll('textarea').forEach(autoGrow); touch();
     UI.toast('รูปกลับเป็นขนาดปกติ');
@@ -643,6 +688,7 @@
     const k = slot === 2 ? 'image2' : 'image';
     try {
       q.items[i][k + '_data'] = await shrink(file);
+      if (slot === 2) ['img2_w', 'img2_x', 'img2_y'].forEach(x => delete q.items[i][x]);
       delete q.items[i][k + '_id'];              // รูปใหม่ → อัปโหลดใหม่ตอนบันทึก
       rerenderItems(); touch();
     } catch (_) { UI.toast('เปิดรูปไม่ได้'); }

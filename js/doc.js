@@ -14,6 +14,13 @@ const Doc = (() => {
   const colW = c1 => [c1, BASE[1] - (c1 - BASE[0]), BASE[2], BASE[3], BASE[4]].map(x => x.toFixed(2) + '%');
   const cols = items => `<colgroup class="cg">${colW(imgCol(items)).map(w => `<col style="width:${w}">`).join('')}</colgroup>`;
   const imgStyle = it => Number(it.img_w) ? ` class="sz" style="--w:${Number(it.img_w)}"` : '';
+  // รูปที่ 2: img2_w = % ความกว้างช่อง DESCRIPTION · img2_x = ตำแหน่งซ้าย→ขวา (0-100% ของที่ว่าง) · img2_y = เลื่อนลง (มม.)
+  function img2Css(it) {
+    const w = Number(it.img2_w), x = Number(it.img2_x) || 0, y = Number(it.img2_y) || 0;
+    const top = `margin-top:calc(4px + ${y}mm)`;
+    if (!w) return top;
+    return `${top};width:${w}%;max-height:none;height:auto;margin-left:calc((100% - ${w}%) * ${(x / 100).toFixed(4)});margin-right:0`;
+  }
   // ปรับขนาดสด ๆ ตอนลาก (ไม่วาดใหม่ทั้งใบ)
   function applyCols(root, items) {
     const c1 = imgCol(items), w = colW(c1);
@@ -92,7 +99,7 @@ const Doc = (() => {
     if (mode !== 'edit') {
       return `<tr class="it">
         <td class="c-img">${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it)}>` : ''}${it.code ? `<div class="code">${esc(it.code)}</div>` : ''}</td>
-        <td class="c-desc">${esc(it.description)}${it.image2_data ? `<img class="img2" src="${it.image2_data}" alt="">` : ''}</td>
+        <td class="c-desc">${esc(it.description)}${it.image2_data ? `<img class="img2" src="${it.image2_data}" alt="" style="${img2Css(it)}">` : ''}</td>
         <td class="c-num center">${it.qty === '' || it.qty == null ? '' : qtyFmt(it.qty)}</td>
         <td class="c-num">${it.unit_price === '' || it.unit_price == null ? '' : price(it.unit_price)}</td>
         <td class="c-num">${money(amt)}</td></tr>`;
@@ -108,8 +115,8 @@ const Doc = (() => {
         </div>
       </td>
       <td class="c-desc"><textarea class="f" data-ik="description" rows="3" placeholder="รายละเอียดสินค้า">${esc(it.description || '')}</textarea>
-        <div class="img-drop img-drop2${it.image2_data ? ' has' : ''}" data-slot="2" tabindex="0" title="รูปที่ 2 (แสดงใต้ข้อความ) · คลิกเลือกรูป หรือคัดลอกรูปแล้วกด Ctrl+V">
-          ${it.image2_data ? `<img src="${it.image2_data}" alt=""><button class="img-x" title="ลบรูปที่ 2">×</button>` : '<span>🖼️ + รูปที่ 2 (ใต้ข้อความ)</span>'}
+        <div class="img-drop img-drop2${it.image2_data ? ' has' : ''}" data-slot="2" tabindex="0" title="${it.image2_data ? 'รูปที่ 2 · ลากรูป = ย้ายตำแหน่ง · ลากมุม ⇲ = ปรับขนาด · คลิก = เปลี่ยนรูป' : 'รูปที่ 2 (แสดงใต้ข้อความ) · คลิกเลือกรูป หรือคัดลอกรูปแล้วกด Ctrl+V'}">
+          ${it.image2_data ? `<img src="${it.image2_data}" alt="" draggable="false" style="${img2Css(it)}"><button class="img-x" title="ลบรูปที่ 2">×</button><span class="img-rs img-rs2" title="ลากเพื่อปรับขนาดรูป · ดับเบิลคลิก = ขนาด/ตำแหน่งปกติ">⇲</span>` : '<span>🖼️ + รูปที่ 2 (ใต้ข้อความ)</span>'}
         </div></td>
       <td class="c-num"><input class="f num center" data-ik="qty" inputmode="decimal" value="${it.qty == null ? '' : esc(it.qty)}"></td>
       <td class="c-num"><input class="f num" data-ik="unit_price" inputmode="decimal" value="${it.unit_price == null ? '' : esc(it.unit_price)}"></td>
@@ -192,5 +199,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, calc, bahtText, money, price, num, dmy, applyCols, IMG_MIN, IMG_MAX };
+  return { render, itemRow, pageFooter, img2Css, calc, bahtText, money, price, num, dmy, applyCols, IMG_MIN, IMG_MAX };
 })();

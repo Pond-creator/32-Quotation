@@ -48,9 +48,11 @@
 .items .c-desc { vertical-align: middle; }
 /* รูปที่ 2 ใต้ข้อความ DESCRIPTION */
 .items .c-desc img.img2 { display: block; max-width: 100%; max-height: 55mm; object-fit: contain; margin: 4px auto 2px; }
-.doc.edit .img-drop2 { min-height: 0; margin-top: 4px; padding: 3px; font-size: 8pt; border-style: dotted; opacity: .75; }
+.doc.edit .img-drop2 { white-space: normal; min-height: 0; margin-top: 4px; padding: 3px; font-size: 8pt; border-style: dotted; opacity: .75; }
 .doc.edit .img-drop2.has, .doc.edit .img-drop2:hover, .doc.edit .img-drop2:focus { opacity: 1; }
 .img-drop2 img { max-width: 100%; max-height: 55mm; }
+.doc.edit .img-drop2.has { display: block; padding: 3px 3px 6px; }
+.doc.edit .img-drop2.has img { display: block; margin-left: auto; margin-right: auto; cursor: move; touch-action: none; user-select: none; }
 .doc .c-num { text-align: right; white-space: nowrap; }
 .doc .c-num.center { text-align: center; }
 .print .items tbody tr { break-inside: avoid; page-break-inside: avoid; }
