@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ตั้งค่า — ใบเสนอราคา</title>
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261221a">
+</head>
+<body>
+<header id="topbar" class="topbar"></header>
+<main class="page">
+  <div class="filters"><h2 style="margin:0;flex:1">⚙️ ตั้งค่า · ซิงค์ข้อมูล</h2><button class="btn" id="b-reload">🔄 ดูสถานะใหม่</button></div>
+  <p class="mut" style="color:var(--mut);font-size:14px;margin-top:0">
+    <b>📌 เก็บสำเนา</b> = ก๊อปข้อมูลปีนั้นมาเก็บในระบบเรา (แบ็คอัพ) ระบบจะใช้สำเนาแทน ไม่ไปโหลดไฟล์ต้นทางอีก · เหมาะกับปีที่ปิดแล้ว<br>
+    <b>🟢 ดึงสด</b> = อ่านจากไฟล์ต้นทางอัตโนมัติทุก 4 ชม. · ต้นทางแก้อะไร หน้าเราตามเอง<br>
+    ซิงค์ทุกครั้งระบบตรวจว่าตรงต้นทางครบทุกช่องก่อนใช้ · ไม่ผ่าน = ใช้ข้อมูลเดิมต่อ ไม่มีอะไรเสีย · ไฟล์ต้นทางถูกอ่านอย่างเดียว ไม่ถูกแก้</p>
+  <div id="box"></div>
+</main>
+<script src="js/config.js?v=20261221a"></script>
+<script src="js/api.js?v=20261221a"></script>
+<script src="js/auth.js?v=20261221a"></script>
+<script>
+(async function () {
+  const me = Auth.require(['admin']);
+  if (!me) return;
+  const box = document.getElementById('box');
+  const th = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T]?(\d{2}:\d{2})?/); return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ' ' + m[4] : ''}` : (s || '-'); };
+  let last = {};   // ผลล่าสุดต่อแหล่ง {src: {ok, msg}}
+
+  async function load(fresh) {
+    apply(await Api.call('syncStatus', {}, { label: 'กำลังตรวจสถานะ...', fresh: !!fresh }));
+  }
+  function apply(r) {
+    if (!r.success) { box.innerHTML = `<div class="panel" style="border-top:1px solid var(--line);border-radius:12px"><div class="empty">${esc(r.message)}</div></div>`; return; }
+    const curY = new Date().getFullYear();
+    box.innerHTML = Object.entries(r.sources).map(([src, s]) => `
+      <h3 style="margin:22px 0 8px">${src === 'pm' ? '💰' : '📇'} ${esc(s.name)}</h3>
+      ${s.err ? `<p style="color:var(--bad);margin:4px 0">⚠️ ${esc(s.err)}${s.years.some(y => y.snap) ? ' · ปีที่มีสำเนายังใช้ได้ปกติ' : ''}</p>` : ''}
+      ${last[src] ? `<p style="margin:4px 0;font-weight:600;color:${last[src].ok ? 'var(--ok)' : 'var(--bad)'}">${last[src].ok ? '✅' : '❌'} ${esc(last[src].msg)}</p>` : ''}
+      <div class="panel" style="border-top:1px solid var(--line);border-radius:12px">
+      <table class="grid"><thead><tr><th>ปี</th><th>ระบบใช้</th><th>แถวในต้นทาง</th><th>สำเนา</th><th></th></tr></thead><tbody>
+      ${s.years.length ? s.years.map(y => {
+        const sn = y.snap, diff = sn && y.live_rows != null && y.live_rows !== sn.rows;
+        return `<tr><td><b>${y.year}</b></td>
+          <td>${sn ? '<b>📌 สำเนา</b>' : '<span style="color:var(--ok)">🟢 ดึงสด</span>'}</td>
+          <td>${y.live_rows == null ? '<span class="mut">ไม่มีในต้นทาง</span>' : y.live_rows.toLocaleString()}</td>
+          <td>${sn ? `${sn.rows.toLocaleString()} แถว <span class="mut">· ${th(sn.at)} · ${esc(sn.by)}</span>${diff ? '<div style="color:var(--warn)">⚠️ ต้นทางจำนวนแถวเปลี่ยน — ถ้าข้อมูลแก้จริง กดซิงค์ใหม่</div>' : ''}` : '<span class="mut">-</span>'}</td>
+          <td style="white-space:nowrap">${y.live_rows != null ? `<button class="btn btn-sm${sn ? '' : ' btn-primary'}" data-a="snapSave" data-s="${src}" data-y="${y.year}">${sn ? '🔁 ซิงค์สำเนาใหม่' : '📌 เก็บสำเนา'}</button>` : ''}
+            ${sn && y.live_rows != null ? `<button class="btn btn-sm" data-a="snapDrop" data-s="${src}" data-y="${y.year}">↩ กลับไปดึงสด</button>` : ''}</td></tr>`;
+      }).join('') : '<tr><td colspan="5" class="mut">ยังไม่พบข้อมูล</td></tr>'}
+      </tbody></table></div>
+      <div style="margin-top:8px"><button class="btn btn-sm" data-a="syncLive" data-s="${src}">⚡ ดึงข้อมูลสดตอนนี้</button>
+        <span class="mut" style="font-size:13px">ไม่ต้องรอรอบ 4 ชม. (เฉพาะปีที่ดึงสด)</span></div>`).join('') +
+      `<p class="mut" style="color:var(--mut);font-size:13px;margin-top:18px">อุ่นข้อมูลอัตโนมัติล่าสุด: ${r.warm_at ? th(r.warm_at) : 'ยังไม่มีบันทึก (จะขึ้นหลังรอบถัดไป)'} · แนะนำ: เก็บสำเนาปีที่ปิดแล้ว (${curY - 1} ลงไป หลังปิดยอดต้นปี) · ปีปัจจุบัน ${curY} ให้ดึงสด</p>`;
+  }
+
+  box.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-a]');
+    if (!b) return;
+    const a = b.dataset.a, src = b.dataset.s, y = b.dataset.y;
+    const ask = { snapSave: `เก็บสำเนาปี ${y}?\nระบบจะก๊อปข้อมูลจากต้นทางมาเก็บ แล้วใช้สำเนาแทน (ต้นทางไม่ถูกแก้)`,
+      snapDrop: `ปี ${y} กลับไปดึงสดจากต้นทาง?\n(ลบสำเนาในระบบเรา · ต้นทางยังมีข้อมูลปีนี้อยู่)`, syncLive: '' }[a];
+    if (ask && !(await UI.confirm(ask, a === 'snapSave' ? '📌 ซิงค์เลย' : '↩ ดึงสด'))) return;
+    const r = await Api.call(a, { src, year: y }, { label: a === 'syncLive' ? 'กำลังดึงข้อมูลสด...' : 'กำลังซิงค์และตรวจข้อมูล...' });
+    last[src] = { ok: !!r.success, msg: r.message || (r.success ? 'สำเร็จ' : 'ไม่สำเร็จ') };
+    if (r.success && r.sources) apply(r); else await load(true);
+    UI.toast(r.success ? 'ซิงค์สำเร็จ ✓' : 'ซิงค์ไม่ผ่าน — ยังใช้ข้อมูลเดิม');
+  });
+  document.getElementById('b-reload').onclick = () => { last = {}; load(true); };
+  load();
+})();
+</script>
+</body>
+</html>

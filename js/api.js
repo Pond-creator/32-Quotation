@@ -54,7 +54,7 @@ const Api = (() => {
   // opts.cache: ใช้ข้อมูลที่จำไว้ก่อน แล้วดึงใหม่เบื้องหลัง → ถ้าต่างจากเดิมเรียก opts.onFresh(ข้อมูลใหม่)
   // เก็บใน sessionStorage (ปิดแท็บ = หาย · ออกจากระบบ = ล้าง) · แยกตาม user · ไม่จำเบอร์โทร
   // ทำคำสั่งบันทึก/แก้ไขใดๆ → ล้างที่จำไว้ทั้งหมด หน้าถัดไปจึงเห็นของที่เพิ่งบันทึกทันที
-  const READ = ['listQuotes', 'salesMatch', 'customers360', 'customers', 'listActs', 'listIssues', 'listUsers', 'listForms', 'getQuote', 'getRevisions', 'peekNextNo', 'ping', 'me', 'custPhone'];
+  const READ = ['listQuotes', 'salesMatch', 'customers360', 'customers', 'listActs', 'listIssues', 'listUsers', 'listForms', 'getQuote', 'getRevisions', 'peekNextNo', 'ping', 'me', 'custPhone', 'syncStatus'];
   const CP = 'qt_c:';
   // กด F5 / รีเฟรช = อยากได้ข้อมูลล่าสุด → ไม่ใช้ที่จำไว้ (เฉพาะการเปิดหน้าครั้งนั้น)
   const RELOAD = (() => { try { return performance.getEntriesByType('navigation')[0].type === 'reload'; } catch (e) { return false; } })();

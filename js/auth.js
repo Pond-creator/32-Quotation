@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261219j', at: '19/12/2026 11:40' };
+const APP_BUILD = { v: '20261221a', at: '21/12/2026 10:00' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -40,6 +40,7 @@ const Auth = (() => {
     links.push(['acts.html', '📅 นัดหมาย']);
     links.push(['issues.html', '🛠️ แจ้งปัญหา']);
     if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);
+    if (u.role === 'admin') links.push(['settings.html', '⚙️ ตั้งค่า']);
     bar.innerHTML = `
       <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}<span class="ver" title="เวอร์ชันหน้าเว็บ ${APP_BUILD.v} · ปรับปรุงล่าสุด ${APP_BUILD.at}">อัปเดต ${APP_BUILD.at}</span></div>
       <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
