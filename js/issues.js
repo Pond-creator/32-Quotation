@@ -60,7 +60,7 @@
         <td class="pre-wrap">${esc(i.suggest || '-')}</td>
         <td class="nowrap">${i.sale_code ? `<b>${esc(i.sale_code)}</b> · ` : ''}${esc(i.owner_name || '')}</td>
         <td class="pre-wrap">${i.status === 'done' ? `<span class="tag" style="color:var(--ok)">✅ แก้แล้ว</span><div>${esc(i.resolution || '')}</div><div class="mut">${esc(i.resolved_by || '')} ${Doc.dmy(String(i.resolved_at).slice(0, 10))}</div>` : '<span class="tag tag-bad">🔴 ยังไม่แก้</span>'}</td>
-        <td class="nowrap">${D.can_fix ? `<button class="btn btn-sm${i.status === 'done' ? '' : ' btn-primary'}" data-fix="${esc(i.id)}">🛠️ ${i.status === 'done' ? 'ดู/แก้คำตอบ' : 'แก้ปัญหา'}</button> ` : ''}${canEdit(i) ? `<button class="btn btn-sm" data-edit="${esc(i.id)}">แก้ไข</button>` : ''}</td>
+        <td class="nowrap">${D.can_fix || String(i.owner_id) === String(user.id) ? `<button class="btn btn-sm${i.status === 'done' ? '' : ' btn-primary'}" data-fix="${esc(i.id)}">🛠️ ${i.status === 'done' ? 'ดู/แก้คำตอบ' : 'แก้ปัญหา'}</button> ` : ''}${canEdit(i) ? `<button class="btn btn-sm" data-edit="${esc(i.id)}">แก้ไข</button>` : ''}</td>
       </tr>`).join('')}</tbody></table>`;
   }
 
