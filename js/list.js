@@ -11,11 +11,15 @@
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const money = Doc.money;
   const money0 = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-  let all = [], pm = null, pmKey = null, tab = 'list', sort = { list: ['doc_no', -1], cust: ['value', -1], sales: ['value', -1], month: ['key', 1] };
+  let all = [], pm = null, pmKey = null, tab = 'list', sort = { list: ['doc_no', -1], cust: ['value', -1], sales: ['value', -1], ind: ['value', -1], month: ['key', 1] };
 
   MONTHS.forEach((m, i) => $('f-month').insertAdjacentHTML('beforeend', `<option value="${i + 1}">${m}</option>`));
-  if (user.role === 'sales') $('f-owner').style.display = 'none';
-  const savedTab = sessionStorage.getItem('qt_tab');
+  if (user.role === 'sales') {     // เซลล์เห็นเฉพาะใบตัวเอง → ไม่ต้องมีตัวกรอง/สรุปตามเซลล์
+    $('f-owner').style.display = 'none';
+    document.querySelector('#tabs [data-t="sales"]').remove();
+  }
+  let savedTab = sessionStorage.getItem('qt_tab');
+  if (savedTab && !document.querySelector(`#tabs [data-t="${savedTab}"]`)) savedTab = 'list';
   if (savedTab) setTab(savedTab, true);
 
   async function load(year, fresh) {
@@ -36,18 +40,23 @@
     const fo = $('f-owner'), keep = fo.value;
     fo.innerHTML = '<option value="">เซลล์ทุกคน</option>' + owners.map(o => `<option>${esc(o)}</option>`).join('');
     fo.value = owners.includes(keep) ? keep : '';
+    const inds = [...new Set(all.map(q => q.industry).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+    const fi = $('f-ind'), keepI = fi.value;
+    fi.innerHTML = '<option value="">ทุกประเภทธุรกิจ</option>' + inds.map(o => `<option>${esc(o)}</option>`).join('') + '<option value="-">(ยังไม่ระบุ)</option>';
+    fi.value = inds.includes(keepI) || keepI === '-' ? keepI : '';
     draw();
   }
 
   function filtered() {
-    const m = $('f-month').value, o = $('f-owner').value, s = $('f-status').value;
+    const m = $('f-month').value, o = $('f-owner').value, s = $('f-status').value, ind = $('f-ind').value;
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter(q => {
       if (s ? q.status !== s : q.status === 'cancel') return false;
       if (m && Number(String(q.doc_date).slice(5, 7)) !== Number(m)) return false;
       if (o && q.owner_name !== o) return false;
+      if (ind && (q.industry || '-') !== ind) return false;
       if (words.length) {
-        const hay = [q.doc_no, q.customer_name, q.tax_id, q.contact, q.items_text, q.owner_name].join(' ').toLowerCase();
+        const hay = [q.doc_no, q.customer_name, q.tax_id, q.contact, q.items_text, q.owner_name, q.industry].join(' ').toLowerCase();
         if (!words.every(w => hay.includes(w))) return false;
       }
       return true;
@@ -70,6 +79,7 @@
     if (tab === 'list') drawList(rows);
     if (tab === 'cust') drawGroup(rows, q => (q.tax_id || q.customer_name).trim(), 'ลูกค้า', q => q.customer_name, true);
     if (tab === 'sales') drawGroup(rows, q => q.owner_name, 'เซลล์', q => q.owner_name, false);
+    if (tab === 'ind') drawGroup(rows, q => q.industry || '(ยังไม่ระบุ)', 'ประเภทธุรกิจ', q => q.industry || '(ยังไม่ระบุ)', false, 'ind');
     if (tab === 'month') drawMonth(rows);
     if (tab === 'real') drawReal(rows);
   }
@@ -235,7 +245,7 @@
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
   }
 
-  function drawGroup(rows, keyFn, label, nameFn, isCust) {
+  function drawGroup(rows, keyFn, label, nameFn, isCust, sk) {
     const g = {};
     rows.forEach(q => {
       const k = keyFn(q) || '-';
@@ -248,7 +258,7 @@
     });
     let arr = Object.values(g).map(o => Object.assign(o, { rate: (o.wonN + o.lostN) ? o.wonN / (o.wonN + o.lostN) : -1, who: [...o.who].join(', '), nc: o.custs.size }));
     if (!arr.length) { $('panel').innerHTML = '<div class="empty">ไม่มีข้อมูล</div>'; return; }
-    const key = isCust ? 'cust' : 'sales';
+    const key = sk || (isCust ? 'cust' : 'sales');
     sortRows(arr, key);
     const max = Math.max(...arr.map(o => o.value)) || 1;
     $('panel').innerHTML = `<table class="grid"><thead><tr>
@@ -294,7 +304,7 @@
   $('tabs').addEventListener('click', e => { if (e.target.dataset.t) e.target.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }); });
   const tabsEnd = () => { const t = $('tabs'); t.classList.toggle('end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 4); };
   $('tabs').addEventListener('scroll', tabsEnd, { passive: true }); tabsEnd();
-  ['f-month', 'f-owner', 'f-status'].forEach(id => $(id).addEventListener('change', draw));
+  ['f-month', 'f-owner', 'f-status', 'f-ind'].forEach(id => $(id).addEventListener('change', draw));
   $('f-q').addEventListener('input', () => { clearTimeout(draw.t); draw.t = setTimeout(draw, 200); });
   $('f-year').addEventListener('change', () => load(Number($('f-year').value)));
   $('b-reload').onclick = async () => { await load(Number($('f-year').value), true); if (tab === 'real') loadReal(true); };

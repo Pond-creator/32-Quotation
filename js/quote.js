@@ -28,7 +28,7 @@
   function blank() {
     return {
       doc_no: '', auto_no: true, doc_date: today(), customer_name: '', address: '', tax_id: '', contact: '',
-      tel: '', email: '', shipped_from: 'BANGKOK', payment: 'Bank Transfer', seller_line: user.seller_line || '',
+      tel: '', email: '', industry: '', shipped_from: 'BANGKOK', payment: 'Bank Transfer', seller_line: user.seller_line || '',
       items: [{}], template: clone(Auth.template() || {})
     };
   }
@@ -43,9 +43,9 @@
       const src = r.quote;
       q = Object.assign(blank(), {
         customer_name: src.customer_name, address: src.address, tax_id: src.tax_id, contact: src.contact,
-        tel: src.tel, email: src.email, shipped_from: src.shipped_from, payment: src.payment,
+        tel: src.tel, email: src.email, industry: src.industry || '', shipped_from: src.shipped_from, payment: src.payment,
         items: src.items.map(it => ({ code: it.code, description: it.description, qty: it.qty, unit_price: it.unit_price,
-                                       image_id: it.image_id, image_data: it.image_data })),
+                                       image_id: it.image_id, image_data: it.image_data, img_w: it.img_w })),
         template: src.template
       });
       dirty = true;
@@ -73,6 +73,7 @@
       customers = r.customers;
       document.getElementById('dl-customers').innerHTML =
         customers.map(c => `<option value="${esc(c.customer_name)}">${esc(c.tax_id || '')}</option>`).join('');
+      document.getElementById('dl-industry').innerHTML = (r.industries || []).map(x => `<option value="${esc(x)}">`).join('');
     });
   }
 
@@ -237,6 +238,7 @@
   function rerenderItems() {
     const body = paper.querySelector('#items-body');
     body.innerHTML = q.items.map((it, i) => Doc.itemRow('edit', it, i)).join('');
+    Doc.applyCols(paper, q.items);
     body.querySelectorAll('textarea').forEach(autoGrow);
     refreshTotals();
   }
@@ -336,7 +338,7 @@
     const c = customers.find(x => x.customer_name === name);
     if (!c) return;
     let filled = 0;
-    ['address', 'tax_id', 'contact', 'tel', 'email'].forEach(k => {
+    ['address', 'tax_id', 'contact', 'tel', 'email', 'industry'].forEach(k => {
       if (!String(q[k] || '').trim() && c[k]) {
         q[k] = c[k]; filled++;
         const el = paper.querySelector(`[data-k="${k}"]`);
@@ -372,11 +374,40 @@
       [q.items[i + 1], q.items[i]] = [q.items[i], q.items[i + 1]]; rerenderItems(); touch();
     } else if (t.classList.contains('img-x')) {
       e.stopPropagation();
-      delete q.items[i].image_data; delete q.items[i].image_id;
-      rerenderItems(); touch();
+      delete q.items[i].image_data; delete q.items[i].image_id; delete q.items[i].img_w;
+      rerenderItems(); Doc.applyCols(paper, q.items); touch();
+    } else if (t.closest('.img-rs')) {
+      return;                                    // ปุ่มลากปรับขนาด ไม่ใช่เปิดเลือกรูป
     } else if (t.closest('.img-drop')) {
       imgTarget = i; fileInput.value = ''; fileInput.click();
     }
+  });
+
+  // ลากมุม ⇲ ปรับขนาดรูป: ขยายไปทางขวา → คอลัมน์รูปกว้างขึ้น DESCRIPTION แคบลง (ทั้งใบเท่ากัน) · ดับเบิลคลิก = ขนาดปกติ
+  paper.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.img-rs');
+    if (!h || mode !== 'edit') return;
+    e.preventDefault(); e.stopPropagation();
+    const tr = h.closest('tr.it'), i = +tr.dataset.i, it = q.items[i];
+    const W = paper.querySelector('table.items').getBoundingClientRect().width;
+    const img = tr.querySelector('.img-drop img');
+    const start = Number(it.img_w) || img.getBoundingClientRect().width / W * 100, x0 = e.clientX;
+    const box = h.closest('.img-drop'); box.classList.add('rs-on');
+    h.setPointerCapture(e.pointerId);
+    const move = ev => {
+      it.img_w = Math.round(Math.min(Doc.IMG_MAX, Math.max(Doc.IMG_MIN, start + (ev.clientX - x0) / W * 100)) * 10) / 10;
+      Doc.applyCols(paper, q.items);
+      paper.querySelectorAll('textarea').forEach(autoGrow);
+    };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); box.classList.remove('rs-on'); touch(); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  });
+  paper.addEventListener('dblclick', e => {
+    const h = e.target.closest('.img-rs');
+    if (!h || mode !== 'edit') return;
+    delete q.items[+h.closest('tr.it').dataset.i].img_w;
+    Doc.applyCols(paper, q.items); paper.querySelectorAll('textarea').forEach(autoGrow); touch();
+    UI.toast('รูปกลับเป็นขนาดปกติ');
   });
 
   fileInput.addEventListener('change', () => { if (fileInput.files[0]) setImage(imgTarget, fileInput.files[0]); });
@@ -437,6 +468,8 @@
     const badRow = items.findIndex(it => isNaN(Number(String(it.qty || 0).replace(/,/g, ''))) || isNaN(Number(String(it.unit_price || 0).replace(/,/g, ''))));
     if (badRow >= 0) { await UI.alert('จำนวน/ราคา ของรายการที่ ' + (badRow + 1) + ' ไม่ใช่ตัวเลข'); return false; }
     if (!q.doc_no && !q.auto_no) { await UI.alert('กรุณากรอกเลขเอกสาร'); focusK('doc_no'); return false; }
+    q.industry = String(q.industry || '').replace(/\s+/g, ' ').trim();
+    if (!q.industry) { await UI.alert('กรุณาเลือกประเภทธุรกิจของลูกค้า\n(ช่องใต้วันที่ · ไม่พิมพ์ลงใบ ใช้เก็บสถิติ)'); focusK('industry'); return false; }
 
     const payload = clone(q);
     payload.items = items.map(it => it.image_id ? Object.assign({}, it, { image_data: undefined }) : it);

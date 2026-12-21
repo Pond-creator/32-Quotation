@@ -4,7 +4,28 @@
 //  mode 'print' = หน้าพิมพ์ A4 / ดูอย่างเดียว
 // ============================================================
 const Doc = (() => {
-  const COLS = '<colgroup><col style="width:17.8%"><col style="width:37.9%"><col style="width:12.4%"><col style="width:13.5%"><col style="width:18.4%"></colgroup>';
+  // ความกว้างคอลัมน์ (ตาม Excel) · รูปที่ลากขยาย (img_w = % ของตาราง) → คอลัมน์รูปกว้างขึ้น DESCRIPTION แคบลงเท่ากัน ทั้งใบเส้นตรงกัน
+  const BASE = [17.8, 37.9, 12.4, 13.5, 18.4], IMG_MIN = 6, IMG_MAX = 38;
+  const hasImg = it => it && (it.image_data || it.image_id);
+  function imgCol(items) {
+    const w = Math.max(0, ...(items || []).map(it => hasImg(it) ? Number(it.img_w) || 0 : 0));
+    return Math.min(IMG_MAX + 1.6, Math.max(BASE[0], w + 1.6));
+  }
+  const colW = c1 => [c1, BASE[1] - (c1 - BASE[0]), BASE[2], BASE[3], BASE[4]].map(x => x.toFixed(2) + '%');
+  const cols = items => `<colgroup class="cg">${colW(imgCol(items)).map(w => `<col style="width:${w}">`).join('')}</colgroup>`;
+  const imgStyle = it => Number(it.img_w) ? ` class="sz" style="--w:${Number(it.img_w)}"` : '';
+  // ปรับขนาดสด ๆ ตอนลาก (ไม่วาดใหม่ทั้งใบ)
+  function applyCols(root, items) {
+    const c1 = imgCol(items), w = colW(c1);
+    root.querySelectorAll('table.items colgroup.cg').forEach(cg => [...cg.children].forEach((c, i) => c.style.width = w[i]));
+    const d = root.querySelector('.doc'); if (d) d.style.setProperty('--c1i', (c1 - 1.6).toFixed(2));
+    root.querySelectorAll('#items-body tr.it').forEach(tr => {
+      const it = items[+tr.dataset.i] || {}, im = tr.querySelector('.img-drop img');
+      if (!im) return;
+      im.classList.toggle('sz', !!Number(it.img_w));
+      if (Number(it.img_w)) im.style.setProperty('--w', Number(it.img_w)); else im.style.removeProperty('--w');
+    });
+  }
 
   const money = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const price = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
@@ -70,7 +91,7 @@ const Doc = (() => {
     const amt = r2(num(it.qty) * num(it.unit_price));
     if (mode !== 'edit') {
       return `<tr class="it">
-        <td class="c-img">${it.image_data ? `<img src="${it.image_data}" alt="">` : ''}${it.code ? `<div class="code">${esc(it.code)}</div>` : ''}</td>
+        <td class="c-img">${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it)}>` : ''}${it.code ? `<div class="code">${esc(it.code)}</div>` : ''}</td>
         <td class="c-desc">${esc(it.description)}</td>
         <td class="c-num center">${it.qty === '' || it.qty == null ? '' : qtyFmt(it.qty)}</td>
         <td class="c-num">${it.unit_price === '' || it.unit_price == null ? '' : price(it.unit_price)}</td>
@@ -79,7 +100,7 @@ const Doc = (() => {
     return `<tr class="it" data-i="${i}">
       <td class="c-img">
         <div class="img-drop f-cell" tabindex="0" title="คลิกเลือกรูป หรือ คัดลอกรูปแล้วกด Ctrl+V">
-          ${it.image_data ? `<img src="${it.image_data}" alt=""><button class="img-x" title="ลบรูป">×</button>` : '<span>🖼️ คลิกเลือกรูป<br>หรือ Ctrl+V วางรูป</span>'}
+          ${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it)}><button class="img-x" title="ลบรูป">×</button><span class="img-rs" title="ลากเพื่อปรับขนาดรูป · ดับเบิลคลิก = ขนาดปกติ">⇲</span>` : '<span>🖼️ คลิกเลือกรูป<br>หรือ Ctrl+V วางรูป</span>'}
         </div>
         <input class="f f-code" data-ik="code" value="${esc(it.code || '')}" placeholder="รหัสสินค้า (ถ้ามี)">
         <div class="row-tools no-print">
@@ -101,7 +122,7 @@ const Doc = (() => {
     const vatLbl = `Vat ${num(tpl.vat_rate == null ? 7 : tpl.vat_rate)}%`;
     const colon = (s) => s; // ค่าทางขวาใน Excel ขึ้นต้นด้วย ": "
     return `
-    <div class="doc ${mode}">
+    <div class="doc ${mode}" style="--c1i:${(imgCol(items) - 1.6).toFixed(2)}">
       <div class="doc-head">
         <div class="h-company">${fixed(mode, tpl.company, 'company')}</div>
         <div class="h-line">${fixed(mode, tpl.address, 'address')}</div>
@@ -114,14 +135,16 @@ const Doc = (() => {
             <th>Doc No./เลขที่เอกสาร</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}<small id="docno-hint"></small></div>` : hideNo ? ': ' : field(mode, q, 'doc_no', { prefix: ': ' })}</td></tr>
         <tr><th>ADDRESS/ ที่อยู่</th><td colspan="2" class="addr">${field(mode, q, 'address', { area: true, rows: 2, cls: 'pre' })}</td>
             <th>DATE/วันที่</th><td>${hideNo ? ': ' : field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
-        <tr><th>TAX ID/เลขประจำตัวผู้เสียภาษี</th><td colspan="2">${field(mode, q, 'tax_id', { ph: '13 หลัก' })}</td><th></th><td></td></tr>
+        <tr><th>TAX ID/เลขประจำตัวผู้เสียภาษี</th><td colspan="2">${field(mode, q, 'tax_id', { ph: '13 หลัก' })}</td>${mode === 'edit'
+          ? `<th class="ind-lbl">ประเภทธุรกิจลูกค้า <b>*</b><small>ไม่พิมพ์ลงใบ</small></th><td>${field(mode, q, 'industry', { list: 'dl-industry', ph: 'เลือก หรือพิมพ์เอง', cls: 'ind' })}</td>`
+          : '<th></th><td></td>'}</tr>
         <tr><th>CONTACT/ผู้ติดต่อ</th><td colspan="2">${field(mode, q, 'contact')}</td>
             <th>SHIPPED FROM/ ส่งจาก</th><td>${field(mode, q, 'shipped_from', { prefix: ': ' })}</td></tr>
         <tr><th>TEL/โทร</th><td colspan="2">${field(mode, q, 'tel')}</td>
             <th>PAYMENT/การชำระเงิน</th><td>${field(mode, q, 'payment', { prefix: ': ' })}</td></tr>
         <tr><th>E-MAIL/อีเมล์</th><td colspan="2">${field(mode, q, 'email')}</td><th></th><td></td></tr>
       </tbody></table>
-      <table class="items">${COLS}
+      <table class="items">${cols(items)}
         <thead>
           <tr><th rowspan="2">PRODUCT CODE</th><th rowspan="2">DESCRIPTION</th><th>QUANTITY</th><th>UNIT PRICE</th><th>AMOUNT</th></tr>
           <tr><th>(PCS)</th><th>(THB)</th><th>(THB)</th></tr>
@@ -129,7 +152,7 @@ const Doc = (() => {
         <tbody id="items-body">${items.map((it, i) => itemRow(mode, it, i)).join('')}</tbody>
       </table>
       ${mode === 'edit' ? '<div class="add-row no-print"><button class="btn" id="btn-add-row">➕ เพิ่มรายการสินค้า</button></div>' : ''}
-      <table class="totals">${COLS}<tbody>
+      <table class="totals">${cols([])}<tbody>
         <tr><td colspan="3" class="blank"></td><th>Total</th><td class="c-num" id="t-sub">${money(t.subtotal)}</td></tr>
         <tr><td colspan="3" class="blank"></td><th>${vatLbl}</th><td class="c-num" id="t-vat">${money(t.vat)}</td></tr>
         <tr><th class="words-lbl">จำนวน</th><td colspan="2" class="words" id="t-words">${bahtText(t.total)}</td><th>Total Balance</th><td class="c-num" id="t-total">${money(t.total)}</td></tr>
@@ -166,5 +189,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, calc, bahtText, money, price, num, dmy };
+  return { render, itemRow, pageFooter, calc, bahtText, money, price, num, dmy, applyCols, IMG_MIN, IMG_MAX };
 })();

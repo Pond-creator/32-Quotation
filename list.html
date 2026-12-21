@@ -7,7 +7,7 @@
 <title>รายการ / รายงาน — ใบเสนอราคา</title>
 <link rel="icon" href="favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261221b">
+<link rel="stylesheet" href="css/style.css?v=20261221c">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
@@ -16,6 +16,7 @@
     <select id="f-year" title="ปี"></select>
     <select id="f-month" title="เดือน"><option value="">ทุกเดือน</option></select>
     <select id="f-owner" title="เซลล์"><option value="">เซลล์ทุกคน</option></select>
+    <select id="f-ind" title="ประเภทธุรกิจลูกค้า"><option value="">ทุกประเภทธุรกิจ</option></select>
     <select id="f-status" title="สถานะ">
       <option value="">ทุกสถานะ (ไม่รวมยกเลิก)</option>
       <option value="open">รอผล</option><option value="won">ได้งาน</option>
@@ -29,15 +30,16 @@
     <button data-t="list" class="active">📄 รายการใบเสนอราคา</button>
     <button data-t="cust">🏢 สรุปตามลูกค้า</button>
     <button data-t="sales">👤 สรุปตามเซลล์</button>
+    <button data-t="ind">🏭 ตามประเภทธุรกิจ</button>
     <button data-t="month">📅 รายเดือน</button>
     <button data-t="real">💰 เทียบยอดขายจริง</button>
   </div>
   <div class="panel" id="panel"></div>
 </main>
-<script src="js/config.js?v=20261221b"></script>
-<script src="js/api.js?v=20261221b"></script>
-<script src="js/auth.js?v=20261221b"></script>
-<script src="js/doc.js?v=20261221b"></script>
-<script src="js/list.js?v=20261221b"></script>
+<script src="js/config.js?v=20261221c"></script>
+<script src="js/api.js?v=20261221c"></script>
+<script src="js/auth.js?v=20261221c"></script>
+<script src="js/doc.js?v=20261221c"></script>
+<script src="js/list.js?v=20261221c"></script>
 </body>
 </html>
