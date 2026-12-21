@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261221f', at: '21/12/2026 14:00' };
+const APP_BUILD = { v: '20261221g', at: '21/12/2026 15:00' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -38,7 +38,7 @@ const Auth = (() => {
     links.push(['list.html', '📋 รายการ / รายงาน']);
     links.push(['customers.html', '🏢 ลูกค้า']);
     links.push(['acts.html', '📅 นัดหมาย']);
-    links.push(['issues.html', '🛠️ แจ้งปัญหา']);
+    links.push(['issues.html', '🛠️ ปัญหาต่างๆ']);
     if (u.role === 'admin') links.push(['users.html', '👥 ผู้ใช้']);
     if (u.role === 'admin') links.push(['settings.html', '⚙️ ตั้งค่า']);
     bar.innerHTML = `
