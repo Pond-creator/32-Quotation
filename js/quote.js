@@ -47,7 +47,7 @@
         tel: src.tel, email: src.email, industry: src.industry || '', shipped_from: src.shipped_from, payment: src.payment,
         items: src.items.map(it => ({ code: it.code, description: it.description, qty: it.qty, unit_price: it.unit_price,
                                        image_id: it.image_id, image_data: it.image_data, img_w: it.img_w,
-                                       image2_id: it.image2_id, image2_data: it.image2_data, img2_w: it.img2_w, img2_x: it.img2_x, img2_y: it.img2_y })),
+                                       image2_id: it.image2_id, image2_data: it.image2_data, img2_w: it.img2_w, img2_x: it.img2_x, img2_y: it.img2_y, row_h: it.row_h })),
         template: src.template
       });
       dirty = true;
@@ -609,6 +609,33 @@
     const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); box.classList.remove('rs-on'); touch(); };
     h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
   });
+  // เส้นแถวสินค้า: ลากขึ้น/ลง = ความสูงแถว (row_h มม.) · แถวเตี้ยลง → รูปที่ 1 ย่อตาม · ดับเบิลคลิก = พอดีอัตโนมัติ
+  function applyRowH(tr, it) {
+    tr.style.height = Number(it.row_h) ? it.row_h + 'mm' : '';
+    const im = tr.querySelector('.c-img .img-drop img'), h = Doc.img1MaxH(it, true);
+    if (im) im.style.maxHeight = h ? h + 'mm' : '';
+  }
+  paper.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.row-rs');
+    if (!h || mode !== 'edit') return;
+    e.preventDefault(); e.stopPropagation();
+    const tr = h.closest('tr.it'), it = q.items[+tr.dataset.i], MM = 96 / 25.4;
+    const y0 = e.clientY, h0 = tr.getBoundingClientRect().height / MM;
+    h.setPointerCapture(e.pointerId); tr.classList.add('rs-row');
+    const move = ev => {
+      it.row_h = Math.round(Math.min(250, Math.max(8, h0 + (ev.clientY - y0) / MM)));
+      applyRowH(tr, it);
+    };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); tr.classList.remove('rs-row'); touch(); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  });
+  paper.addEventListener('dblclick', e => {
+    const h = e.target.closest('.row-rs');
+    if (!h || mode !== 'edit') return;
+    const tr = h.closest('tr.it'), it = q.items[+tr.dataset.i];
+    delete it.row_h; applyRowH(tr, it); touch(); UI.toast('แถวนี้กลับเป็นความสูงพอดีอัตโนมัติ');
+  });
+
   // รูปที่ 2: ลากรูป = ย้ายตำแหน่งในช่อง (ซ้าย-ขวา / ลง) · ลากมุม ⇲ = ปรับขนาด
   let img2Moved = false;
   paper.addEventListener('pointerdown', e => {

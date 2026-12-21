@@ -13,7 +13,15 @@ const Doc = (() => {
   }
   const colW = c1 => [c1, BASE[1] - (c1 - BASE[0]), BASE[2], BASE[3], BASE[4]].map(x => x.toFixed(2) + '%');
   const cols = items => `<colgroup class="cg">${colW(imgCol(items)).map(w => `<col style="width:${w}">`).join('')}</colgroup>`;
-  const imgStyle = it => Number(it.img_w) ? ` class="sz" style="--w:${Number(it.img_w)}"` : '';
+  // ความสูงแถว (row_h มม.) ที่เซลล์ลากเส้นแถวเอง: แถวเตี้ยลง → รูปที่ 1 ย่อตาม · ต่ำสุดเท่าที่ข้อความ/รูปอื่นในแถวยอม
+  const img1MaxH = (it, edit) => Number(it.row_h) ? Math.max(6, Number(it.row_h) - (edit ? 16 : it.code ? 8 : 4)) : 0;
+  const rowStyle = it => Number(it.row_h) ? ` style="height:${Number(it.row_h)}mm"` : '';
+  const imgStyle = (it, edit) => {
+    const w = Number(it.img_w), h = img1MaxH(it, edit), st = [];
+    if (w) st.push(`--w:${w}`);
+    if (h) st.push(`max-height:${h}mm`);
+    return (w ? ' class="sz"' : '') + (st.length ? ` style="${st.join(';')}"` : '');
+  };
   // รูปที่ 2: img2_w = % ความกว้างช่อง DESCRIPTION · img2_x = ตำแหน่งซ้าย→ขวา (0-100% ของที่ว่าง) · img2_y = เลื่อนลง (มม.)
   function img2Css(it) {
     const w = Number(it.img2_w), x = Number(it.img2_x) || 0, y = Number(it.img2_y) || 0;
@@ -97,19 +105,20 @@ const Doc = (() => {
   function itemRow(mode, it, i) {
     const amt = r2(num(it.qty) * num(it.unit_price));
     if (mode !== 'edit') {
-      return `<tr class="it">
+      return `<tr class="it"${rowStyle(it)}>
         <td class="c-img">${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it)}>` : ''}${it.code ? `<div class="code">${esc(it.code)}</div>` : ''}</td>
         <td class="c-desc">${esc(it.description)}${it.image2_data ? `<img class="img2" src="${it.image2_data}" alt="" style="${img2Css(it)}">` : ''}</td>
         <td class="c-num center">${it.qty === '' || it.qty == null ? '' : qtyFmt(it.qty)}</td>
         <td class="c-num">${it.unit_price === '' || it.unit_price == null ? '' : price(it.unit_price)}</td>
         <td class="c-num">${money(amt)}</td></tr>`;
     }
-    return `<tr class="it" data-i="${i}">
+    return `<tr class="it" data-i="${i}"${rowStyle(it)}>
       <td class="c-img">
         <div class="img-drop f-cell" tabindex="0" title="คลิกเลือกรูป หรือ คัดลอกรูปแล้วกด Ctrl+V">
-          ${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it)}><button class="img-x" title="ลบรูป">×</button><span class="img-rs" title="ลากเพื่อปรับขนาดรูป · ดับเบิลคลิก = ขนาดปกติ">⇲</span>` : '<span>🖼️ คลิกเลือกรูป<br>หรือ Ctrl+V วางรูป</span>'}
+          ${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it, true)}><button class="img-x" title="ลบรูป">×</button><span class="img-rs" title="ลากเพื่อปรับขนาดรูป · ดับเบิลคลิก = ขนาดปกติ">⇲</span>` : '<span>🖼️ คลิกเลือกรูป<br>หรือ Ctrl+V วางรูป</span>'}
         </div>
         <input class="f f-code" data-ik="code" value="${esc(it.code || '')}" placeholder="รหัสสินค้า (ถ้ามี)">
+<div class="row-rs no-print" title="ลากเส้นขึ้น/ลง = ปรับความสูงแถว (เหมือน Excel) · ดับเบิลคลิก = พอดีอัตโนมัติ"></div>
         <div class="row-tools no-print">
           <button class="row-up" title="เลื่อนขึ้น">▲</button><button class="row-down" title="เลื่อนลง">▼</button><button class="row-del" title="ลบรายการ">🗑</button>
         </div>
@@ -117,10 +126,10 @@ const Doc = (() => {
       <td class="c-desc"><textarea class="f" data-ik="description" rows="3" placeholder="รายละเอียดสินค้า">${esc(it.description || '')}</textarea>
         <div class="img-drop img-drop2${it.image2_data ? ' has' : ''}" data-slot="2" tabindex="0" title="${it.image2_data ? 'รูปที่ 2 · ลากรูป = ย้ายตำแหน่ง · ลากมุม ⇲ = ปรับขนาด · คลิก = เปลี่ยนรูป' : 'รูปที่ 2 (แสดงใต้ข้อความ) · คลิกเลือกรูป หรือคัดลอกรูปแล้วกด Ctrl+V'}">
           ${it.image2_data ? `<img src="${it.image2_data}" alt="" draggable="false" style="${img2Css(it)}"><button class="img-x" title="ลบรูปที่ 2">×</button><span class="img-rs img-rs2" title="ลากเพื่อปรับขนาดรูป · ดับเบิลคลิก = ขนาด/ตำแหน่งปกติ">⇲</span>` : '<span>🖼️ + รูปที่ 2 (ใต้ข้อความ)</span>'}
-        </div></td>
-      <td class="c-num"><input class="f num center" data-ik="qty" inputmode="decimal" value="${it.qty == null ? '' : esc(it.qty)}"></td>
-      <td class="c-num"><input class="f num" data-ik="unit_price" inputmode="decimal" value="${it.unit_price == null ? '' : esc(it.unit_price)}"></td>
-      <td class="c-num amt">${money(amt)}</td></tr>`;
+        </div><div class="row-rs no-print" title="ลากเส้นขึ้น/ลง = ปรับความสูงแถว (เหมือน Excel) · ดับเบิลคลิก = พอดีอัตโนมัติ"></div></td>
+      <td class="c-num"><input class="f num center" data-ik="qty" inputmode="decimal" value="${it.qty == null ? '' : esc(it.qty)}"><div class="row-rs no-print" title="ลากเส้นขึ้น/ลง = ปรับความสูงแถว (เหมือน Excel) · ดับเบิลคลิก = พอดีอัตโนมัติ"></div></td>
+      <td class="c-num"><input class="f num" data-ik="unit_price" inputmode="decimal" value="${it.unit_price == null ? '' : esc(it.unit_price)}"><div class="row-rs no-print" title="ลากเส้นขึ้น/ลง = ปรับความสูงแถว (เหมือน Excel) · ดับเบิลคลิก = พอดีอัตโนมัติ"></div></td>
+      <td class="c-num amt">${money(amt)}<div class="row-rs no-print" title="ลากเส้นขึ้น/ลง = ปรับความสูงแถว (เหมือน Excel) · ดับเบิลคลิก = พอดีอัตโนมัติ"></div></td></tr>`;
   }
 
   function render(q, tpl, mode) {
@@ -199,5 +208,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, img2Css, calc, bahtText, money, price, num, dmy, applyCols, IMG_MIN, IMG_MAX };
+  return { render, itemRow, pageFooter, img2Css, img1MaxH, calc, bahtText, money, price, num, dmy, applyCols, IMG_MIN, IMG_MAX };
 })();

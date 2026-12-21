@@ -116,7 +116,12 @@
 .doc.edit .ed:hover { background: #eef4ff; box-shadow: inset 0 -1px 0 #93b4f0; }
 .doc.edit .ed:focus { background: #e4edff; box-shadow: 0 0 0 1.5px #5a8ae6; }
 .doc.edit .items tbody td { vertical-align: top; padding: 4px; }
-.doc.edit .items .c-desc { white-space: normal; }   /* ช่องว่างใน HTML ไม่กลายเป็นบรรทัดเปล่า (ข้อความจริงอยู่ใน textarea) */
+.doc.edit .items .c-desc { white-space: normal; }
+/* เส้นแถวลากได้ (เหมือน Excel) */
+.doc.edit .items tbody td { position: relative; }
+.row-rs { position: absolute; left: -1px; right: -1px; bottom: -5px; height: 9px; cursor: row-resize; z-index: 4; touch-action: none; }
+.row-rs:hover, .row-rs.on { background: linear-gradient(transparent 3px, #1f4fc1 3px, #1f4fc1 6px, transparent 6px); }
+tr.it.rs-row .row-rs { background: linear-gradient(transparent 3px, #1f4fc1 3px, #1f4fc1 6px, transparent 6px); }   /* ช่องว่างใน HTML ไม่กลายเป็นบรรทัดเปล่า (ข้อความจริงอยู่ใน textarea) */
 .doc.edit .c-img { position: relative; }
 .img-drop {
   min-height: 18mm; border: 1.5px dashed #f0a8a8; background: #fff8e6; border-radius: 3px;
