@@ -7,7 +7,7 @@
 <title>ผู้ใช้ — ใบเสนอราคา</title>
 <link rel="icon" href="favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261221h">
+<link rel="stylesheet" href="css/style.css?v=20261221i">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
@@ -18,9 +18,9 @@
   เซลล์ =ออกใบเสนอราคาและเห็นเฉพาะใบของตัวเอง · ดูอย่างเดียว = เห็นทุกใบแต่แก้ไม่ได้ · ผู้ดูแล = ทำได้ทุกอย่าง<br>
   ปิดใช้งาน = เข้าระบบไม่ได้ทันที (ข้อมูลเดิมยังอยู่ครบ)</p>
 </main>
-<script src="js/config.js?v=20261221h"></script>
-<script src="js/api.js?v=20261221h"></script>
-<script src="js/auth.js?v=20261221h"></script>
+<script src="js/config.js?v=20261221i"></script>
+<script src="js/api.js?v=20261221i"></script>
+<script src="js/auth.js?v=20261221i"></script>
 <script>
 (async function () {
   const me = Auth.require(['admin']);
@@ -36,7 +36,7 @@
     users = r.users; draw();
   }
   function draw() {
-    panel.innerHTML = `<table class="grid"><thead><tr><th>ชื่อผู้ใช้</th><th>รหัสเซลล์</th><th>ชื่อ</th><th>บรรทัดผู้ขายในใบเสนอราคา</th><th>บทบาท</th><th>สถานะ</th><th></th></tr></thead><tbody>
+    panel.innerHTML = `<table class="grid"><thead><tr><th>ชื่อผู้ใช้</th><th>รหัสเซลล์</th><th>ชื่อ</th><th>บรรทัดผู้นำเสนอในใบเสนอราคา</th><th>บทบาท</th><th>สถานะ</th><th></th></tr></thead><tbody>
       ${users.map((u, i) => `<tr><td><b>${esc(u.username)}</b></td><td>${u.sale_code ? `<b>${esc(u.sale_code)}</b> <span class="mut">QT${esc(u.sale_code)}${new Date().getFullYear()}xxxx</span>` : '<span class="mut">-</span>'}</td><td>${esc(u.name)}</td><td class="mut">${esc(u.seller_line)}</td>
         <td>${Auth.roleName(u.role)}${u.support ? ' · <b>Support</b>' : ''}${u.email ? '<div class="mut">📅 ' + esc(u.email) + '</div>' : ''}</td><td>${u.active ? '<span style="color:var(--ok)">ใช้งาน</span>' : '<span style="color:var(--bad)">ปิดใช้งาน</span>'}</td>
         <td><button class="btn btn-sm" data-i="${i}">แก้ไข</button></td></tr>`).join('')}</tbody></table>`;
@@ -50,7 +50,7 @@
       <p class="hint full">ตัวอย่างเลขใบเสนอราคาของคนนี้: <b>QT<span id="m-code-show" style="color:var(--pri)">(รหัสเซลล์)</span>${new Date().getFullYear()}0001</b><br>= QT + รหัสเซลล์ + ปี ค.ศ. (เปลี่ยนเองทุกปีตามวันที่เอกสาร) + ลำดับ 0001 ขึ้นไป
         ${!isNew && u.sale_code ? '<br><span class="warn">เปลี่ยนรหัส = ใบใหม่ใช้รหัสใหม่ เริ่มนับ 0001 · ใบเก่าคงเลขเดิม</span>' : ''}</p>
       <label>ชื่อ<input id="m-name" value="${esc(u.name || '')}" placeholder="เช่น ศุภดนัย"></label>
-      <label>บรรทัดผู้ขายในใบเสนอราคา<input id="m-seller" value="${esc(u.seller_line || '')}" placeholder="ผู้ขาย คุณศุภดนัย"></label>
+      <label>บรรทัดผู้นำเสนอในใบเสนอราคา <small class="mut">(เบอร์โทรต่อท้ายให้อัตโนมัติ)</small><input id="m-seller" value="${esc(u.seller_line || '')}" placeholder="ผู้นำเสนอ คุณศุภดนัย"></label>
       <label>Gmail (นัดหมายจะขึ้นใน Google Calendar ของคนนี้)<input id="m-email" value="${esc(u.email || '')}" placeholder="name@gmail.com" autocomplete="off"></label>
       <label>เบอร์โทร<input id="m-phone" value="${esc(u.phone || '')}"></label>
       <label class="full">ชื่อเล่นในชีต PM-INFO (คอลัมน์ Sale · หลายชื่อคั่นด้วย ,)<input id="m-nick" value="${esc(u.nickname || '')}" placeholder="เช่น หญิง หรือ พี่แป๊ะ, แป๊ะ"></label>
@@ -64,7 +64,7 @@
     const v = id => (m.el.querySelector('#' + id) || {}).value;
     m.el.querySelector('#m-name').addEventListener('input', e => {
       const s = m.el.querySelector('#m-seller');
-      if (!s.dataset.touched) s.value = e.target.value ? 'ผู้ขาย คุณ' + e.target.value : '';
+      if (!s.dataset.touched) s.value = e.target.value ? 'ผู้นำเสนอ คุณ' + e.target.value : '';
     });
     m.el.querySelector('#m-seller').addEventListener('input', e => e.target.dataset.touched = 1);
     const codeIn = m.el.querySelector('#m-code'), codeShow = () => m.el.querySelector('#m-code-show').textContent = codeIn.value.toUpperCase() || '(รหัสเซลล์)';

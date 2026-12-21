@@ -29,7 +29,7 @@
   function blank() {
     return {
       doc_no: '', auto_no: true, doc_date: today(), customer_name: '', address: '', tax_id: '', contact: '',
-      tel: '', email: '', industry: '', shipped_from: 'BANGKOK', payment: 'Bank Transfer', seller_line: user.seller_line || '',
+      tel: '', email: '', industry: '', shipped_from: 'BANGKOK', payment: 'Bank Transfer', seller_line: sellerLine(),
       items: [{}], template: clone(Auth.template() || {})
     };
   }
@@ -614,6 +614,14 @@
       if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
     }
     return d[a.length][b.length];
+  }
+
+  // บรรทัดผู้นำเสนอ: คำนำหน้า "ผู้ขาย" เดิม → "ผู้นำเสนอ" · ต่อท้ายเบอร์โทรของเซลล์ (จากหน้าผู้ใช้) ถ้ายังไม่มี
+  function sellerLine() {
+    let s = String(user.seller_line || '').trim().replace(/^ผู้ขาย/, 'ผู้นำเสนอ');
+    const ph = String(user.phone || '').trim();
+    if (ph && !s.replace(/\D/g, '').includes(ph.replace(/\D/g, ''))) s += (s ? ' ' : '') + 'โทร. ' + ph;
+    return s;
   }
 
   function focusK(k) { const el = paper.querySelector(`[data-k="${k}"]`); if (el) el.focus(); }
