@@ -7,7 +7,7 @@
 <title>ตั้งค่า — ใบเสนอราคา</title>
 <link rel="icon" href="favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261221c">
+<link rel="stylesheet" href="css/style.css?v=20261221d">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
@@ -18,10 +18,15 @@
     <b>🟢 ดึงสด</b> = อ่านจากไฟล์ต้นทางอัตโนมัติทุก 4 ชม. · ต้นทางแก้อะไร หน้าเราตามเอง<br>
     ซิงค์ทุกครั้งระบบตรวจว่าตรงต้นทางครบทุกช่องก่อนใช้ · ไม่ผ่าน = ใช้ข้อมูลเดิมต่อ ไม่มีอะไรเสีย · ไฟล์ต้นทางถูกอ่านอย่างเดียว ไม่ถูกแก้</p>
   <div id="box"></div>
+  <h3 style="margin:28px 0 6px">🏭 เติมประเภทธุรกิจให้ใบเก่า</h3>
+  <p class="mut" style="color:var(--mut);font-size:14px;margin:0 0 8px">เติมเฉพาะใบที่<b>ชัวร์</b>: ชื่อลูกค้าตรงกัน และข้อมูลบอกประเภทเดียว (จากใบอื่นของลูกค้าเดียวกันที่เซลล์เลือกไว้ หรือคอลัมน์ประเภทธุรกิจใน PM-INFO)<br>
+    ขัดกัน / ไม่พบ = ไม่เติม · ไม่ทับช่องที่เซลล์เลือกเองแล้ว · ดูรายการก่อนทุกครั้ง แล้วค่อยกดยืนยัน</p>
+  <button class="btn" id="b-ind">🔍 ดูรายการที่จะเติม</button>
+  <div id="ind-box" style="margin-top:10px"></div>
 </main>
-<script src="js/config.js?v=20261221c"></script>
-<script src="js/api.js?v=20261221c"></script>
-<script src="js/auth.js?v=20261221c"></script>
+<script src="js/config.js?v=20261221d"></script>
+<script src="js/api.js?v=20261221d"></script>
+<script src="js/auth.js?v=20261221d"></script>
 <script>
 (async function () {
   const me = Auth.require(['admin']);
@@ -69,6 +74,32 @@
     if (r.success && r.sources) apply(r); else await load(true);
     UI.toast(r.success ? 'ซิงค์สำเร็จ ✓' : 'ซิงค์ไม่ผ่าน — ยังใช้ข้อมูลเดิม');
   });
+  // ---------- เติมประเภทธุรกิจใบเก่า ----------
+  const indBox = document.getElementById('ind-box');
+  document.getElementById('b-ind').onclick = async () => {
+    const r = await Api.call('indFillPreview', {}, { label: 'กำลังจับคู่ลูกค้ากับ PM-INFO...' });
+    if (!r.success) { indBox.innerHTML = `<p style="color:var(--bad)">❌ ${esc(r.message)}</p>`; return; }
+    if (!r.total) { indBox.innerHTML = '<p style="color:var(--ok);font-weight:600">✅ ทุกใบมีประเภทธุรกิจครบแล้ว</p>'; return; }
+    const whyTxt = Object.entries(r.why).map(([k, v]) => `${esc(k)} ${v} ใบ`).join(' · ');
+    indBox.innerHTML = `
+      <p style="margin:4px 0"><b>ใบที่ยังไม่มีประเภท ${r.total} ใบ</b> → <b style="color:var(--ok)">เติมได้ชัวร์ ${r.match.length} ใบ</b> · ไม่เติม ${r.skip} ใบ <span class="mut">(${whyTxt || '-'})</span></p>
+      ${r.match.length ? `<button class="btn btn-primary" id="b-ind-ok">✅ ยืนยันเติม ${r.match.length} ใบนี้</button>
+      <div class="panel" style="border-top:1px solid var(--line);border-radius:12px;margin-top:10px;max-height:460px;overflow:auto">
+        <table class="grid"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>เซลล์</th><th>ประเภทที่จะเติม</th><th>มาจาก</th></tr></thead><tbody>
+        ${r.match.map(o => `<tr><td class="nowrap">${esc(o.doc_no)}</td><td>${esc(o.customer_name)}</td><td>${esc(o.sale_code)}</td><td><b>${esc(o.ind)}</b></td><td class="mut">${esc(o.src)}</td></tr>`).join('')}
+        </tbody></table></div>` : ''}
+      ${r.skip ? `<details style="margin-top:10px"><summary style="cursor:pointer">ดูใบที่ไม่เติม (${r.skip}) — ให้เซลล์เลือกเองตอนเปิดใบ</summary>
+        <div class="panel" style="border-top:1px solid var(--line);border-radius:12px;margin-top:8px;max-height:360px;overflow:auto"><table class="grid"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>เหตุผล</th></tr></thead><tbody>
+        ${r.skip_list.map(o => `<tr><td class="nowrap">${esc(o.doc_no)}</td><td>${esc(o.customer_name)}</td><td class="mut">${esc(o.why)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+    const ok = document.getElementById('b-ind-ok');
+    if (ok) ok.onclick = async () => {
+      if (!(await UI.confirm(`เติมประเภทธุรกิจให้ ${r.match.length} ใบตามรายการ?\n(ไม่ทับช่องที่เซลล์เลือกเองแล้ว)`, '✅ เติมเลย'))) return;
+      const x = await Api.call('indFill', { docs: r.match.map(o => o.doc_no) }, { label: 'กำลังเติมประเภทธุรกิจ...' });
+      indBox.innerHTML = `<p style="font-weight:600;color:${x.success ? 'var(--ok)' : 'var(--bad)'}">${x.success ? '✅' : '❌'} ${esc(x.message || '')}</p>`;
+      UI.toast(x.success ? 'เติมเรียบร้อย ✓' : 'ไม่สำเร็จ');
+    };
+  };
+
   document.getElementById('b-reload').onclick = () => { last = {}; load(true); };
   load();
 })();

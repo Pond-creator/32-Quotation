@@ -11,6 +11,67 @@
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const money = Doc.money;
   const money0 = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  // ---------- กราฟ (SVG ล้วน ไม่โหลดไลบรารี) ----------
+  const NONE = '(ยังไม่ระบุ)';
+  const PAL = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'], OTHER = '#9aa5b5', TOP = 6;
+  const pct = (v, t) => t ? (v / t * 100) : 0;
+  const pctTxt = p => (p >= 10 || p === 0 ? Math.round(p) : p.toFixed(1)) + '%';
+  const short = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n));
+  // สีติดตัวกลุ่ม (เรียงจากยอดทั้งปีที่โหลดมา ไม่ใช่ตามตัวกรอง) → เปลี่ยนเดือน/สถานะ สีไม่สลับ
+  function colorMap(keyFn) {
+    const g = {};
+    all.filter(q => q.status !== 'cancel').forEach(q => { const k = keyFn(q) || '-'; g[k] = (g[k] || 0) + q.subtotal; });
+    const m = {};
+    let i = 0;
+    Object.keys(g).sort((a, b) => g[b] - g[a]).forEach(k => m[k] = k === NONE ? '#c3cad5' : i < TOP ? PAL[i++] : OTHER);   // ยังไม่ระบุ = เทา ไม่กินสี
+    return m;
+  }
+  // โดนัทสัดส่วนมูลค่าเสนอ · 6 อันดับแรก + อื่นๆ
+  function donut(arr, colors, title) {
+    const total = arr.reduce((s, o) => s + o.value, 0);
+    if (!total) return '';
+    const sorted = [...arr].sort((a, b) => b.value - a.value);
+    const top = sorted.filter(o => colors[o.key] && colors[o.key] !== OTHER).slice(0, TOP);
+    const rest = sorted.filter(o => !top.includes(o));
+    const segs = top.map(o => ({ name: o.name, value: o.value, count: o.count, color: colors[o.key] }));
+    if (rest.length) segs.push({ name: `อื่นๆ (${rest.length})`, value: rest.reduce((s, o) => s + o.value, 0), count: rest.reduce((s, o) => s + o.count, 0), color: OTHER });
+    const R = 80, r = 50, C = 100;
+    let a0 = -Math.PI / 2;
+    const pt = (a, rad) => [(C + rad * Math.cos(a)).toFixed(2), (C + rad * Math.sin(a)).toFixed(2)];
+    const paths = segs.map(sg => {
+      const f = sg.value / total, a1 = a0 + f * Math.PI * 2, big = f > 0.5 ? 1 : 0, mid = (a0 + a1) / 2;
+      const d = f >= 0.9999
+        ? `M${C} ${C - R}A${R} ${R} 0 1 1 ${C - 0.01} ${C - R}L${C - 0.01} ${C - r}A${r} ${r} 0 1 0 ${C} ${C - r}Z`
+        : `M${pt(a0, R)}A${R} ${R} 0 ${big} 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 ${big} 0 ${pt(a0, r)}Z`;
+      const lp = pt(mid, (R + r) / 2), p = f * 100;
+      const tip = `${esc(sg.name)}<br><b>${pctTxt(p)}</b> · ${money0(sg.value)} บาท · ${sg.count} ใบ`;
+      a0 = a1;
+      return `<path d="${d}" fill="${sg.color}" stroke="#fff" stroke-width="2" data-tip="${tip}"/>` +
+        (p >= 6 ? `<text x="${lp[0]}" y="${lp[1]}" class="dl">${pctTxt(p)}</text>` : '');
+    }).join('');
+    return `<div class="viz"><div class="viz-h">🍩 ${title} <span class="mut">· สัดส่วนมูลค่าเสนอ (ก่อน VAT)</span></div><div class="viz-b">
+      <svg viewBox="0 0 200 200" class="donut" role="img" aria-label="${title}">${paths}
+        <text x="100" y="96" class="c1">${short(total)}</text><text x="100" y="114" class="c2">บาท</text></svg>
+      <ul class="lgd">${segs.map(sg => `<li data-tip="${esc(sg.name)}<br>${money0(sg.value)} บาท · ${sg.count} ใบ"><i style="background:${sg.color}"></i><span class="n">${esc(sg.name)}</span><b>${pctTxt(pct(sg.value, total))}</b></li>`).join('')}</ul>
+    </div></div>`;
+  }
+  // กราฟแท่งรายเดือน: แท่งอ่อน = มูลค่าเสนอ · ส่วนเข้ม = ได้งาน
+  function monthBars(list) {
+    if (!list.length) return '';
+    const max = Math.max(...list.map(o => o.value)) || 1, W = 640, H = 210, top = 22, base = 180, n = list.length;
+    const slot = W / n, bw = Math.min(44, slot * 0.62);
+    const bars = list.map((o, i) => {
+      const x = i * slot + (slot - bw) / 2, h = Math.max(o.value ? 2 : 0, (o.value / max) * (base - top)), hw = (o.won / max) * (base - top);
+      const rr = Math.min(4, bw / 2, h / 2);
+      const bar = (y, hh, cls) => hh > 0 ? `<path class="${cls}" d="M${x} ${base}V${y + rr}Q${x} ${y} ${x + rr} ${y}H${x + bw - rr}Q${x + bw} ${y} ${x + bw} ${y + rr}V${base}Z"/>` : '';
+      const tip = `${MONTHS[+o.key.slice(5) - 1]} ${o.key.slice(0, 4)}<br>เสนอ <b>${money0(o.value)}</b> บาท · ${o.count} ใบ<br>ได้งาน <b>${money0(o.won)}</b> บาท (${pctTxt(pct(o.won, o.value))})`;
+      return `<g data-tip="${tip}"><rect x="${i * slot}" y="0" width="${slot}" height="${H}" fill="transparent"/>${bar(base - h, h, 'b-all')}${bar(base - hw, Math.min(hw, h), 'b-won')}
+        ${o.value ? `<text x="${x + bw / 2}" y="${base - h - 5}" class="vl">${short(o.value)}</text>` : ''}
+        <text x="${x + bw / 2}" y="${base + 16}" class="xl">${MONTHS[+o.key.slice(5) - 1]}${n > 12 ? o.key.slice(2, 4) : ''}</text></g>`;
+    }).join('');
+    return `<div class="viz"><div class="viz-h">📊 มูลค่าเสนอรายเดือน <span class="lgd-in"><i class="b-all"></i>เสนอทั้งหมด <i class="b-won"></i>ได้งาน</span></div>
+      <svg viewBox="0 0 ${W} ${H}" class="mbars" role="img" aria-label="มูลค่าเสนอรายเดือน"><line x1="0" x2="${W}" y1="${base}" y2="${base}" class="ax"/>${bars}</svg></div>`;
+  }
   let all = [], pm = null, pmKey = null, tab = 'list', sort = { list: ['doc_no', -1], cust: ['value', -1], sales: ['value', -1], ind: ['value', -1], month: ['key', 1] };
 
   MONTHS.forEach((m, i) => $('f-month').insertAdjacentHTML('beforeend', `<option value="${i + 1}">${m}</option>`));
@@ -249,7 +310,7 @@
     const g = {};
     rows.forEach(q => {
       const k = keyFn(q) || '-';
-      const o = g[k] || (g[k] = { name: nameFn(q), tax: q.tax_id || '', count: 0, value: 0, won: 0, wonN: 0, lostN: 0, last: '', who: new Set(), custs: new Set() });
+      const o = g[k] || (g[k] = { key: k, name: nameFn(q), tax: q.tax_id || '', count: 0, value: 0, won: 0, wonN: 0, lostN: 0, last: '', who: new Set(), custs: new Set() });
       o.count++; o.value += q.subtotal;
       if (q.status === 'won') { o.won += q.subtotal; o.wonN++; }
       if (q.status === 'lost') o.lostN++;
@@ -260,14 +321,15 @@
     if (!arr.length) { $('panel').innerHTML = '<div class="empty">ไม่มีข้อมูล</div>'; return; }
     const key = sk || (isCust ? 'cust' : 'sales');
     sortRows(arr, key);
-    const max = Math.max(...arr.map(o => o.value)) || 1;
-    $('panel').innerHTML = `<table class="grid"><thead><tr>
-      ${th(key, 'name', label)}${th(key, 'count', 'จำนวนใบ', 'r')}${th(key, 'value', 'มูลค่าเสนอ (ก่อน VAT)', 'r')}<th></th>
+    const max = Math.max(...arr.map(o => o.value)) || 1, tot = arr.reduce((s, o) => s + o.value, 0);
+    const chart = key === 'ind' ? donut(arr, colorMap(keyFn), 'สัดส่วนประเภทธุรกิจ') : key === 'sales' ? donut(arr, colorMap(keyFn), 'สัดส่วนตามเซลล์') : '';
+    $('panel').innerHTML = `${chart}<table class="grid"><thead><tr>
+      ${th(key, 'name', label)}${th(key, 'count', 'จำนวนใบ', 'r')}${th(key, 'value', 'มูลค่าเสนอ (ก่อน VAT)', 'r')}${th(key, 'value', 'สัดส่วน', 'r')}<th></th>
       ${th(key, 'won', 'ได้งาน (บาท)', 'r')}${th(key, 'rate', 'อัตราได้งาน', 'r')}
       ${isCust ? th(key, 'who', 'เซลล์ที่ดูแล') : th(key, 'nc', 'จำนวนลูกค้า', 'r')}${th(key, 'last', 'ใบล่าสุด')}</tr></thead><tbody>
       ${arr.map(o => `<tr>
         <td>${isCust ? `<a href="#" data-search="${esc(o.tax || o.name)}">${esc(o.name)}</a>` : esc(o.name)}${o.tax && isCust ? `<div class="mut">${esc(o.tax)}</div>` : ''}</td>
-        <td class="r">${o.count}</td><td class="r">${money(o.value)}</td>
+        <td class="r">${o.count}</td><td class="r">${money(o.value)}</td><td class="r"><b>${pctTxt(pct(o.value, tot))}</b></td>
         <td><div class="bar-mini"><i style="width:${(o.value / max * 100).toFixed(1)}%"></i></div></td>
         <td class="r">${o.won ? money(o.won) : '-'}</td><td class="r">${o.rate < 0 ? '-' : Math.round(o.rate * 100) + '%'}</td>
         <td${isCust ? '' : ' class="r"'}>${isCust ? esc(o.who) : o.nc}</td><td class="nowrap">${Doc.dmy(o.last)}</td></tr>`).join('')}
@@ -283,10 +345,13 @@
     });
     const arr = sortRows(Object.values(g), 'month');
     if (!arr.length) { $('panel').innerHTML = '<div class="empty">ไม่มีข้อมูล</div>'; return; }
-    const max = Math.max(...arr.map(o => o.value)) || 1;
-    $('panel').innerHTML = `<table class="grid"><thead><tr>${th('month', 'key', 'เดือน')}${th('month', 'count', 'จำนวนใบ', 'r')}
-      ${th('month', 'value', 'มูลค่าเสนอ (ก่อน VAT)', 'r')}<th style="width:35%"></th>${th('month', 'won', 'ได้งาน', 'r')}</tr></thead><tbody>
-      ${arr.map(o => `<tr><td>${MONTHS[+o.key.slice(5) - 1]} ${o.key.slice(0, 4)}</td><td class="r">${o.count}</td><td class="r">${money(o.value)}</td>
+    const max = Math.max(...arr.map(o => o.value)) || 1, tot = arr.reduce((s, o) => s + o.value, 0);
+    const yr = Number($('f-year').value) || 0;
+    const chrono = yr ? Array.from({ length: 12 }, (_, i) => { const k = yr + '-' + String(i + 1).padStart(2, '0'); return g[k] || { key: k, count: 0, value: 0, won: 0 }; })   // เลือกปี = โชว์ครบ 12 เดือน
+      : [...arr].sort((a, b) => a.key.localeCompare(b.key)).slice(-24);
+    $('panel').innerHTML = `${monthBars(chrono)}<table class="grid"><thead><tr>${th('month', 'key', 'เดือน')}${th('month', 'count', 'จำนวนใบ', 'r')}
+      ${th('month', 'value', 'มูลค่าเสนอ (ก่อน VAT)', 'r')}${th('month', 'value', 'สัดส่วน', 'r')}<th style="width:30%"></th>${th('month', 'won', 'ได้งาน', 'r')}</tr></thead><tbody>
+      ${arr.map(o => `<tr><td>${MONTHS[+o.key.slice(5) - 1]} ${o.key.slice(0, 4)}</td><td class="r">${o.count}</td><td class="r">${money(o.value)}</td><td class="r"><b>${pctTxt(pct(o.value, tot))}</b></td>
         <td><div class="bar-mini"><i style="width:${(o.value / max * 100).toFixed(1)}%"></i></div></td><td class="r">${o.won ? money(o.won) : '-'}</td></tr>`).join('')}
       </tbody></table>`;
   }
@@ -297,6 +362,17 @@
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.t === t));
     if (!silent) draw();
   }
+
+  // ---------- tooltip กราฟ ----------
+  const tipEl = document.createElement('div'); tipEl.className = 'viz-tip'; document.body.appendChild(tipEl);
+  $('panel').addEventListener('mousemove', e => {
+    const t = e.target.closest('[data-tip]');
+    if (!t) { tipEl.style.display = 'none'; return; }
+    tipEl.innerHTML = t.dataset.tip; tipEl.style.display = 'block';
+    const w = tipEl.offsetWidth, x = Math.min(e.clientX + 14, innerWidth - w - 8);
+    tipEl.style.left = x + 'px'; tipEl.style.top = (e.clientY + 16) + 'px';
+  });
+  $('panel').addEventListener('mouseleave', () => tipEl.style.display = 'none');
 
   // ---------- events ----------
   $('tabs').addEventListener('click', e => { if (e.target.dataset.t) setTab(e.target.dataset.t); });

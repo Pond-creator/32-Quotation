@@ -154,7 +154,7 @@ const Api = (() => {
   // ---------- สถานะการเชื่อมต่อ (จุดสีมุมขวาบน) ----------
   // จำเวลาตอบของคำสั่งล่าสุด · 🟢 < 3 วิ · 🟠 3-8 วิ · 🔴 > 8 วิ หรือเชื่อมต่อไม่ได้
   // คำสั่งที่อ่านชีตโปรเจกต์อื่น (หน้าลูกค้า/เทียบยอด/ดูเบอร์) ช้าเป็นปกติ → ไม่เอามาตัดสินความไว
-  const HEAVY = ['customers360', 'salesMatch', 'custPhone', 'syncStatus', 'snapSave', 'snapDrop', 'syncLive'];
+  const HEAVY = ['customers360', 'salesMatch', 'custPhone', 'syncStatus', 'snapSave', 'snapDrop', 'syncLive', 'indFillPreview', 'indFill'];
   function netMark(action, ms, ok) {
     if (HEAVY.includes(action) && ok) return;
     try { sessionStorage.setItem('qt_net', JSON.stringify({ ms, ok, at: Date.now() })); } catch (e) {}
