@@ -67,6 +67,18 @@
   }
 
   render();
+  if (mode === 'edit' && user.role !== 'view') {     // ข้อมูลผู้ใช้ล่าสุด (เบอร์โทร/บรรทัดผู้นำเสนอที่แอดมินเพิ่งแก้) → ใบใหม่ที่ยังไม่ได้แตะบรรทัดนี้ อัปเดตให้
+    Api.call('me', {}, { silent: true }).then(r => {
+      if (!r.success || !r.user) return;
+      const before = sellerLine();
+      Object.assign(user, r.user); localStorage.setItem('qt_user', JSON.stringify(user));
+      if (!q.original_doc_no && q.seller_line === before && sellerLine() !== before) {
+        q.seller_line = sellerLine();
+        const el = paper.querySelector('[data-k="seller_line"]'); if (el) el.value = q.seller_line;
+        const sn = paper.querySelector('.s-name'); if (sn) sn.textContent = q.seller_line;
+      }
+    });
+  }
   if (mode === 'edit' && user.role !== 'view') {     // ลายเซ็นของฉัน (จำไว้ในแท็บ) · ใบใหม่ที่มีลายเซ็นแล้ว = ใส่ให้เลย
     Api.call('getSign', {}, { silent: true, cache: true }).then(r => {
       if (!r.success) return;
