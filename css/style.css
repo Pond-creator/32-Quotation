@@ -336,3 +336,22 @@ td.pre-wrap { white-space: pre-wrap; max-width: 360px; }
 .sig-tools { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .sig-cur { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
 .sig-cur img { max-height: 60px; max-width: 60%; border: 1px solid var(--line); border-radius: 8px; padding: 4px; background: #fff; }
+
+/* ---------- ดูตัวอย่างก่อนพิมพ์ (quote.html) ---------- */
+body.pv-open { overflow: hidden; }
+.pv-back { position: fixed; inset: 0; z-index: 900; background: #5d6475; display: flex; flex-direction: column; }
+.pv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.pv-bar .sp { flex: 1; }
+.pv-pages { color: #555; font-size: 13px; margin-right: 6px; }
+.pv-grp { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.pv-hint { margin: 0; padding: 5px 14px; background: #fff8e1; color: #6b5a1e; font-size: 12.5px; }
+.pv-x { display: inline-block; width: 16px; height: 16px; line-height: 16px; border-radius: 50%; background: #d62f2f; color: #fff; text-align: center; font-size: 9px; }
+.pv-scroll { flex: 1; overflow: auto; padding: 14mm 12px 24mm; }
+.pv-paper { position: relative; width: 190mm; margin: 0 auto; background: #fff; box-shadow: 0 0 0 10mm #fff, 0 0 0 calc(10mm + 1px) #c9ced8, 0 4px 18px 10mm rgba(0,0,0,.25); }
+.pv-paper .terms td { position: relative; }
+.pv-paper .term-x { visibility: visible; opacity: .35; float: none; position: absolute; right: -8.5mm; top: 50%; margin-top: -8px; }
+.pv-paper .terms tr:hover .term-x { opacity: 1; }
+.pv-paper .pv-gap td { border: 0 !important; background: transparent; }
+.pv-break { position: absolute; left: -10mm; right: -10mm; height: 0; border-top: 2px dashed #e53935; pointer-events: none; }
+.pv-break span { position: absolute; right: 0; top: -11px; background: #e53935; color: #fff; font-size: 11px; padding: 1px 8px; border-radius: 10px; }
+@media print { .pv-back { display: none !important; } }

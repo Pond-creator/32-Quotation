@@ -46,6 +46,11 @@
 /* รูปที่ลากปรับขนาด: --w = % ของตาราง · --c1i = ความกว้างใช้งานของคอลัมน์รูป */
 .items .c-img img.sz { width: calc(100% * var(--w) / var(--c1i)); max-width: 100%; max-height: 150mm; height: auto; }
 .items .c-desc { vertical-align: middle; }
+/* รูปที่ 2 ใต้ข้อความ DESCRIPTION */
+.items .c-desc img.img2 { display: block; max-width: 100%; max-height: 55mm; object-fit: contain; margin: 4px auto 2px; }
+.doc.edit .img-drop2 { min-height: 0; margin-top: 4px; padding: 3px; font-size: 8pt; border-style: dotted; opacity: .75; }
+.doc.edit .img-drop2.has, .doc.edit .img-drop2:hover, .doc.edit .img-drop2:focus { opacity: 1; }
+.img-drop2 img { max-width: 100%; max-height: 55mm; }
 .doc .c-num { text-align: right; white-space: nowrap; }
 .doc .c-num.center { text-align: center; }
 .print .items tbody tr { break-inside: avoid; page-break-inside: avoid; }
@@ -66,20 +71,30 @@
 .terms th { font-weight: 400; text-align: left; font-size: 10pt; padding: 0 5px; white-space: nowrap; }
 .terms td { font-size: 9.5pt; padding: 0 5px; }
 .terms tr.gap th, .terms tr.gap td { height: 9px; }
+.term-x { float: right; border: 0; background: #d62f2f; color: #fff; border-radius: 50%; width: 17px; height: 17px; font-size: 9px; line-height: 17px; padding: 0; cursor: pointer; visibility: hidden; }
+.terms tr:hover .term-x { visibility: visible; }
+/* บีบบรรทัดเงื่อนไข/ลายเซ็นให้ชิด (เลือกในหน้าดูตัวอย่าง) */
+.doc.compact .terms { margin-top: 4px; }
+.doc.compact .terms th { font-size: 9pt; line-height: 1.2; }
+.doc.compact .terms td { font-size: 8.5pt; line-height: 1.2; }
+.doc.compact .terms tr.gap th, .doc.compact .terms tr.gap td { height: 3px; }
+.doc.compact .signs .s-col { min-height: 27mm; }
 
 /* ลายเซ็น */
-.signs { display: grid; grid-template-columns: 30% 40% 30%; margin-top: 14px; text-align: center; break-inside: avoid; page-break-inside: avoid; font-size: 10.5pt; }
+.signs { display: grid; grid-template-columns: 30% 40% 30%; margin-top: calc(14px + var(--sgap, 0mm)); text-align: center; break-inside: avoid; page-break-inside: avoid; font-size: 10.5pt; }
 .signs .s-col { display: flex; flex-direction: column; align-items: center; min-height: 34mm; }
 .signs .s-top { margin-bottom: 4px; }
 .signs .s-name { margin-top: auto; margin-bottom: 2px; }
 .signs .s-bot { margin-top: 2px; }
 .signs .s-sign { margin-top: auto; max-height: 17mm; max-width: 80%; object-fit: contain; display: block; }
-.signs .s-sign + .s-name { margin-top: 0; }
+.signs .s-mid .s-bot { margin-top: auto; }
+.signs .s-sign + .s-bot { margin-top: 2px; }
 .signs .s-col:first-child .s-bot { margin-top: auto; }
 .signs .s-col:first-child { position: relative; }
 .signs .s-col:first-child .stamp { position: absolute; right: -9mm; top: 9mm; margin: 0; }
 .stamp { width: 16mm; height: 16mm; border: 1px solid #888; border-radius: 50%; font-size: 6.5pt; display: flex; align-items: center; justify-content: center; color: #555; margin-top: 3px; }
-.doc-foot { text-align: center; font-size: 8.5pt; margin-top: 10px; border-top: 1px solid #000; padding-top: 3px; break-inside: avoid; }
+.doc-foot { display: flex; align-items: center; justify-content: center; gap: 2.5mm; text-align: center; font-size: 8.5pt; margin-top: 10px; border-top: 1px solid #000; padding-top: 3px; break-inside: avoid; }
+.doc-foot .logo { height: 6mm; width: auto; flex: none; }
 
 /* ============================================================
    โหมดกรอก (edit) — ช่องที่เซลล์ต้องกรอก = ไฮไลต์ · ข้อความคงที่ = คลิกแก้ได้

@@ -92,7 +92,7 @@ const Doc = (() => {
     if (mode !== 'edit') {
       return `<tr class="it">
         <td class="c-img">${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it)}>` : ''}${it.code ? `<div class="code">${esc(it.code)}</div>` : ''}</td>
-        <td class="c-desc">${esc(it.description)}</td>
+        <td class="c-desc">${esc(it.description)}${it.image2_data ? `<img class="img2" src="${it.image2_data}" alt="">` : ''}</td>
         <td class="c-num center">${it.qty === '' || it.qty == null ? '' : qtyFmt(it.qty)}</td>
         <td class="c-num">${it.unit_price === '' || it.unit_price == null ? '' : price(it.unit_price)}</td>
         <td class="c-num">${money(amt)}</td></tr>`;
@@ -107,7 +107,10 @@ const Doc = (() => {
           <button class="row-up" title="เลื่อนขึ้น">▲</button><button class="row-down" title="เลื่อนลง">▼</button><button class="row-del" title="ลบรายการ">🗑</button>
         </div>
       </td>
-      <td class="c-desc"><textarea class="f" data-ik="description" rows="3" placeholder="รายละเอียดสินค้า">${esc(it.description || '')}</textarea></td>
+      <td class="c-desc"><textarea class="f" data-ik="description" rows="3" placeholder="รายละเอียดสินค้า">${esc(it.description || '')}</textarea>
+        <div class="img-drop img-drop2${it.image2_data ? ' has' : ''}" data-slot="2" tabindex="0" title="รูปที่ 2 (แสดงใต้ข้อความ) · คลิกเลือกรูป หรือคัดลอกรูปแล้วกด Ctrl+V">
+          ${it.image2_data ? `<img src="${it.image2_data}" alt=""><button class="img-x" title="ลบรูปที่ 2">×</button>` : '<span>🖼️ + รูปที่ 2 (ใต้ข้อความ)</span>'}
+        </div></td>
       <td class="c-num"><input class="f num center" data-ik="qty" inputmode="decimal" value="${it.qty == null ? '' : esc(it.qty)}"></td>
       <td class="c-num"><input class="f num" data-ik="unit_price" inputmode="decimal" value="${it.unit_price == null ? '' : esc(it.unit_price)}"></td>
       <td class="c-num amt">${money(amt)}</td></tr>`;
@@ -122,7 +125,7 @@ const Doc = (() => {
     const vatLbl = `Vat ${num(tpl.vat_rate == null ? 7 : tpl.vat_rate)}%`;
     const colon = (s) => s; // ค่าทางขวาใน Excel ขึ้นต้นด้วย ": "
     return `
-    <div class="doc ${mode}" style="--c1i:${(imgCol(items) - 1.6).toFixed(2)}">
+    <div class="doc ${mode}${tpl.compact ? ' compact' : ''}" style="--c1i:${(imgCol(items) - 1.6).toFixed(2)};--sgap:${num(tpl.sign_gap)}mm">
       <div class="doc-head">
         <div class="h-company">${fixed(mode, tpl.company, 'company')}</div>
         <div class="h-line">${fixed(mode, tpl.address, 'address')}</div>
@@ -158,7 +161,7 @@ const Doc = (() => {
         <tr><th class="words-lbl">จำนวน</th><td colspan="2" class="words" id="t-words">${bahtText(t.total)}</td><th>Total Balance</th><td class="c-num" id="t-total">${money(t.total)}</td></tr>
       </tbody></table>
       <table class="terms"><colgroup><col style="width:17.8%"><col></colgroup><tbody>
-        ${terms.map((r, i) => `<tr${mode !== 'edit' && !String(r[0]).trim() && !String(r[1]).trim() ? ' class="gap"' : ''}><th>${fixed(mode, r[0], 'term_l_' + i)}</th><td>${fixed(mode, colon(r[1]), 'term_r_' + i)}</td></tr>`).join('')}
+        ${terms.map((r, i) => `<tr${mode !== 'edit' && !String(r[0]).trim() && !String(r[1]).trim() ? ' class="gap"' : ''}><th>${fixed(mode, r[0], 'term_l_' + i)}</th><td>${fixed(mode, colon(r[1]), 'term_r_' + i)}${mode === 'edit' ? `<button class="term-x no-print" data-term="${i}" title="ลบบรรทัดนี้ออกจากใบนี้">✕</button>` : ''}</td></tr>`).join('')}
       </tbody></table>
       <div class="signs">
         <div class="s-col">
@@ -166,10 +169,9 @@ const Doc = (() => {
           <div class="stamp">ประทับตรา</div>
           <div class="s-bot">CUSTOMER SIGNATURE</div>
         </div>
-        <div class="s-col">
+        <div class="s-col s-mid">
           <div class="s-top">${fixed(mode, tpl.sign_company, 'sign_company')}</div>
           ${q.sign_on && q.sign_data ? `<img class="s-sign" src="${q.sign_data}" alt="">` : ''}
-          <div class="s-name">${esc(q.seller_line || '')}</div>
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>
         <div class="s-col">
@@ -178,7 +180,7 @@ const Doc = (() => {
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>
       </div>
-      <div class="doc-foot">${fixed(mode, tpl.footer, 'footer')}</div>
+      <div class="doc-foot"><img class="logo" src="img/logo.png" alt="">${fixed(mode, tpl.footer, 'footer')}</div>
     </div>`;
   }
 

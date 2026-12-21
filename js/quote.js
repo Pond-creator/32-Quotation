@@ -12,7 +12,7 @@
   const paper = document.getElementById('paper');
   const bar = document.getElementById('action-bar');
   const fileInput = document.getElementById('file-img');
-  let q = null, mode = 'edit', dirty = false, customers = [], industries = [], imgTarget = -1, mySign = null;
+  let q = null, mode = 'edit', dirty = false, customers = [], industries = [], imgTarget = -1, imgSlot = 1, mySign = null;
   const isMine = () => !q.original_doc_no || String(q.owner_id) === String(user.id);
 
   const today = () => {
@@ -46,7 +46,8 @@
         customer_name: src.customer_name, address: src.address, tax_id: src.tax_id, contact: src.contact,
         tel: src.tel, email: src.email, industry: src.industry || '', shipped_from: src.shipped_from, payment: src.payment,
         items: src.items.map(it => ({ code: it.code, description: it.description, qty: it.qty, unit_price: it.unit_price,
-                                       image_id: it.image_id, image_data: it.image_data, img_w: it.img_w })),
+                                       image_id: it.image_id, image_data: it.image_data, img_w: it.img_w,
+                                       image2_id: it.image2_id, image2_data: it.image2_data })),
         template: src.template
       });
       dirty = true;
@@ -75,7 +76,6 @@
       if (!q.original_doc_no && q.seller_line === before && sellerLine() !== before) {
         q.seller_line = sellerLine();
         const el = paper.querySelector('[data-k="seller_line"]'); if (el) el.value = q.seller_line;
-        const sn = paper.querySelector('.s-name'); if (sn) sn.textContent = q.seller_line;
       }
     });
   }
@@ -117,8 +117,10 @@
     if (mode === 'view') {
       bar.innerHTML = `<a class="btn" href="list.html">← กลับหน้ารายการ</a>
         ${user.role !== 'view' ? `<a class="btn" href="quote.html?copy=${encodeURIComponent(q.doc_no)}">📄 คัดลอกเป็นใบใหม่</a>` : ''}
+        <button class="btn" id="b-pv">👁️ ดูตัวอย่าง</button>
         <button class="btn btn-primary" id="b-print">🖨️ พิมพ์ / บันทึก PDF</button>`;
       bar.querySelector('#b-print').onclick = () => printDoc(q);
+      bar.querySelector('#b-pv').onclick = openPreview;
       return;
     }
     bar.innerHTML = `
@@ -126,6 +128,7 @@
       <div class="sp"></div>
       ${q.original_doc_no ? `<a class="btn" href="quote.html?copy=${encodeURIComponent(q.original_doc_no)}">📄 คัดลอกเป็นใบใหม่</a>` : `<button class="btn" id="b-clear">🧹 ล้างฟอร์ม</button>`}
       ${q.original_doc_no ? `<button class="btn" id="b-so" title="ลูกค้าสั่งแล้ว ใส่เลข SO เพื่อผูกยอดขายจริง">🔗 ${q.so_ref ? 'SO ' + esc(q.so_ref) : 'ใส่เลข SO'}</button>` : ''}
+      <button class="btn" id="b-pv" title="ดูหน้าตาก่อนพิมพ์ · ขยับลายเซ็น / บีบหรือลบบรรทัดเงื่อนไขได้">👁️ ดูตัวอย่าง</button>
       <button class="btn" id="b-print">🖨️ พิมพ์</button>
       <button class="btn btn-primary btn-lg" id="b-save">✅ ยืนยันบันทึก</button>`;
     bar.querySelector('#b-save').onclick = () => save(false);
@@ -134,17 +137,107 @@
       const r = await UI.linkSO(q.original_doc_no, q.so_ref, q.sale_code);
       if (r) { q.so_ref = r.so; q.status = r.so ? 'won' : 'open'; renderBar(); }
     };
-    bar.querySelector('#b-print').onclick = async () => {
-      if (dirty || !q.original_doc_no) {
-        if (!await UI.confirm('ต้องบันทึกเข้าระบบก่อนพิมพ์ (จะได้เลขเอกสารจริง)\nบันทึกเลยไหม?', 'บันทึกแล้วพิมพ์')) return;
-        if (await save(true)) printDoc(q);
-      } else printDoc(q);
-    };
+    bar.querySelector('#b-print').onclick = savePrint;
+    bar.querySelector('#b-pv').onclick = openPreview;
     const c = bar.querySelector('#b-clear');
     if (c) c.onclick = async () => {
       if (!await UI.confirm('ล้างข้อมูลที่กรอกทั้งหมด แล้วเริ่มใบใหม่?', 'ล้างฟอร์ม')) return;
       clearDraft(); q = blank(); dirty = false; render(); peekNo();
     };
+  }
+
+  async function savePrint() {
+    if (dirty || !q.original_doc_no) {
+      if (!await UI.confirm('ต้องบันทึกเข้าระบบก่อนพิมพ์ (จะได้เลขเอกสารจริง)\nบันทึกเลยไหม?', 'บันทึกแล้วพิมพ์')) return;
+      if (await save(true)) printDoc(q);
+    } else printDoc(q);
+  }
+
+  // ---------------- ดูตัวอย่างก่อนพิมพ์: แบ่งหน้า A4 โดยประมาณ · ขยับลายเซ็น / บีบ / ลบบรรทัดเงื่อนไข ----------------
+  function openPreview() {
+    const ed = mode === 'edit';
+    const ov = document.createElement('div');
+    ov.className = 'pv-back';
+    ov.innerHTML = `<div class="pv-bar">
+        <b>👁️ ตัวอย่างก่อนพิมพ์</b><span class="pv-pages" id="pv-pages"></span>
+        ${ed ? `<span class="pv-grp">ลายเซ็น <button class="btn btn-sm" data-g="-3" title="ขยับลายเซ็นขึ้น">▲ ขึ้น</button><button class="btn btn-sm" data-g="3" title="ขยับลายเซ็นลง">▼ ลง</button></span>
+        <label class="chk"><input type="checkbox" id="pv-compact"${q.template.compact ? ' checked' : ''}> บีบบรรทัดให้ชิด</label>
+        <button class="btn btn-sm" id="pv-std" title="เอาบรรทัดเงื่อนไขที่ลบไปกลับมา (ตามฟอร์มมาตรฐาน)">↺ คืนบรรทัดเงื่อนไข</button>` : ''}
+        <span class="sp"></span>
+        <button class="btn" data-x>${ed ? '✏️ กลับไปแก้' : '✕ ปิด'}</button>
+        <button class="btn btn-primary" data-print>🖨️ พิมพ์</button></div>
+      ${ed ? '<p class="pv-hint">ชี้ที่บรรทัดเงื่อนไขแล้วกด <b class="pv-x">✕</b> = ลบบรรทัดนั้นออกจากใบนี้ · เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>' : '<p class="pv-hint">เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>'}
+      <div class="pv-scroll"><div class="pv-paper print-like" id="pv-paper"></div></div>`;
+    document.body.appendChild(ov);
+    document.body.classList.add('pv-open');
+    const box = ov.querySelector('#pv-paper');
+    const close = () => { ov.remove(); document.body.classList.remove('pv-open'); document.removeEventListener('keydown', esc_); };
+    const esc_ = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', esc_);
+    const draw = async () => {
+      const y = ov.querySelector('.pv-scroll').scrollTop;
+      box.innerHTML = Doc.render(q, q.template, 'print');
+      if (ed) box.querySelectorAll('.terms tbody tr').forEach((tr, i) => {
+        const b = document.createElement('button'); b.className = 'term-x pv-tx'; b.textContent = '✕'; b.dataset.term = i; b.title = 'ลบบรรทัดนี้';
+        tr.lastElementChild.appendChild(b);
+      });
+      await paginate(box);
+      ov.querySelector('.pv-scroll').scrollTop = y;
+    };
+    const changed = () => { touch(); render(); draw(); };
+    ov.querySelector('[data-x]').onclick = close;
+    ov.querySelector('[data-print]').onclick = () => { close(); ed ? savePrint() : printDoc(q); };
+    ov.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+      q.template.sign_gap = Math.max(-3, Math.min(90, Doc.num(q.template.sign_gap) + Number(b.dataset.g)));
+      changed();
+    });
+    const cp = ov.querySelector('#pv-compact');
+    if (cp) cp.onchange = () => { q.template.compact = cp.checked; changed(); };
+    const st = ov.querySelector('#pv-std');
+    if (st) st.onclick = () => { q.template.terms = clone((Auth.template() || {}).terms || []); changed(); UI.toast('คืนบรรทัดเงื่อนไขตามฟอร์มมาตรฐานแล้ว'); };
+    box.addEventListener('click', e => {
+      const x = e.target.closest('.pv-tx'); if (!x) return;
+      q.template.terms.splice(+x.dataset.term, 1); changed();
+    });
+    draw();
+  }
+
+  // จำลองการตัดหน้า A4 (พื้นที่พิมพ์ 190×275 มม.): ส่วนที่ห้ามตัดกลาง (แถวสินค้า ยอดรวม เงื่อนไข ลายเซ็น) ถ้าคร่อมเส้น → ดันขึ้นหน้าใหม่ เหมือนตอนพิมพ์จริง
+  async function paginate(box) {
+    await Promise.all([...box.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
+    const doc = box.querySelector('.doc');
+    const t = document.createElement('div'); t.style.height = '100mm'; box.appendChild(t);
+    const PH = t.getBoundingClientRect().height / 100 * 275; t.remove();
+    const units = [];
+    [...doc.children].forEach(ch => {
+      if (ch.matches('table.items, table.info')) ch.querySelectorAll('tbody tr').forEach(tr => units.push({ el: tr, tr: true, head: ch.matches('.items') ? ch.querySelector('thead').getBoundingClientRect().height : 0 }));
+      else units.push({ el: ch, split: ch.matches('.doc-head') });
+    });
+    let page = 1;
+    for (const u of units) {
+      for (let guard = 0; guard < 50; guard++) {
+        const top0 = doc.getBoundingClientRect().top, r = u.el.getBoundingClientRect();
+        const a = r.top - top0, b = r.bottom - top0, end = page * PH;
+        if (b <= end + 0.5) break;
+        if (a >= end) { page++; continue; }
+        if (u.split || b - a > PH) { page++; continue; }
+        const gap = end - a;
+        if (u.tr) {
+          const sp = document.createElement('tr'); sp.className = 'pv-gap';
+          sp.innerHTML = `<td colspan="5" style="height:${gap + u.head}px"></td>`;
+          u.el.parentNode.insertBefore(sp, u.el);
+        } else u.el.style.marginTop = (parseFloat(getComputedStyle(u.el).marginTop) + gap) + 'px';
+        page++; break;
+      }
+    }
+    const H = doc.getBoundingClientRect().height, pages = Math.max(1, Math.ceil((H - 1) / PH));
+    for (let k = 1; k < pages; k++) {
+      const m = document.createElement('div'); m.className = 'pv-break'; m.style.top = (k * PH) + 'px';
+      m.innerHTML = `<span>✂ หน้า ${k + 1}</span>`; box.appendChild(m);
+    }
+    box.style.minHeight = (pages * PH) + 'px';
+    const pg = document.getElementById('pv-pages');
+    if (pg) pg.innerHTML = `ทั้งหมด <b>${pages}</b> หน้า`;
   }
 
   // ---------------- ลายเซ็นของฉัน: เซ็นบนจอ (เมาส์/นิ้ว) หรืออัปโหลดรูป · ตั้งครั้งเดียวใช้ทุกใบ ----------------
@@ -396,7 +489,6 @@
     } else if (el.dataset.k) {
       q[el.dataset.k] = el.value;
       if (el.dataset.k === 'doc_no') { q.auto_no = false; docNoHint(); }
-      if (el.dataset.k === 'seller_line') paper.querySelectorAll('.s-name')[0].textContent = el.value;
     } else if (el.dataset.ik) {
       const i = +el.closest('tr').dataset.i;
       q.items[i][el.dataset.ik] = el.value;
@@ -461,6 +553,11 @@
   paper.addEventListener('click', async e => {
     if (mode !== 'edit') return;
     const t = e.target;
+    if (t.classList.contains('term-x')) {
+      q.template.terms.splice(+t.dataset.term, 1); touch(); render();
+      UI.toast('ลบบรรทัดแล้ว · เอากลับได้ที่ 👁️ ดูตัวอย่าง → ↺ คืนบรรทัดเงื่อนไข');
+      return;
+    }
     if (t.id === 'btn-add-row') {
       q.items.push({}); rerenderItems(); touch();
       const rows = paper.querySelectorAll('#items-body tr');
@@ -472,7 +569,7 @@
     const i = +tr.dataset.i;
     if (t.classList.contains('row-del')) {
       const it = q.items[i];
-      if ((it.description || it.qty || it.image_data) && !await UI.confirm('ลบรายการที่ ' + (i + 1) + ' ?', 'ลบ')) return;
+      if ((it.description || it.qty || it.image_data || it.image2_data) && !await UI.confirm('ลบรายการที่ ' + (i + 1) + ' ?', 'ลบ')) return;
       q.items.splice(i, 1);
       if (!q.items.length) q.items.push({});
       rerenderItems(); touch();
@@ -482,12 +579,13 @@
       [q.items[i + 1], q.items[i]] = [q.items[i], q.items[i + 1]]; rerenderItems(); touch();
     } else if (t.classList.contains('img-x')) {
       e.stopPropagation();
-      delete q.items[i].image_data; delete q.items[i].image_id; delete q.items[i].img_w;
+      if (t.closest('.img-drop2')) { delete q.items[i].image2_data; delete q.items[i].image2_id; }
+      else { delete q.items[i].image_data; delete q.items[i].image_id; delete q.items[i].img_w; }
       rerenderItems(); Doc.applyCols(paper, q.items); touch();
     } else if (t.closest('.img-rs')) {
       return;                                    // ปุ่มลากปรับขนาด ไม่ใช่เปิดเลือกรูป
     } else if (t.closest('.img-drop')) {
-      imgTarget = i; fileInput.value = ''; fileInput.click();
+      imgTarget = i; imgSlot = t.closest('.img-drop2') ? 2 : 1; fileInput.value = ''; fileInput.click();
     }
   });
 
@@ -518,9 +616,9 @@
     UI.toast('รูปกลับเป็นขนาดปกติ');
   });
 
-  fileInput.addEventListener('change', () => { if (fileInput.files[0]) setImage(imgTarget, fileInput.files[0]); });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) setImage(imgTarget, fileInput.files[0], imgSlot); });
 
-  // วางรูป (Ctrl+V) ตอนเคอร์เซอร์อยู่ในแถวไหน ก็ใส่รูปให้แถวนั้น
+  // วางรูป (Ctrl+V) ตอนเคอร์เซอร์อยู่ในแถวไหน ก็ใส่รูปให้แถวนั้น · อยู่ที่กรอบรูปที่ 2 / ช่องรายละเอียด (ที่มีรูปแรกแล้ว) = รูปที่ 2
   document.addEventListener('paste', e => {
     if (mode !== 'edit') return;
     const tr = document.activeElement && document.activeElement.closest && document.activeElement.closest('tr.it');
@@ -528,21 +626,24 @@
     const file = [...(e.clipboardData || {}).items || []].find(x => x.type.startsWith('image/'));
     if (!file) return;
     e.preventDefault();
-    setImage(+tr.dataset.i, file.getAsFile());
+    const ae = document.activeElement, i = +tr.dataset.i;
+    const two = ae.closest('.img-drop2') || (ae.closest('.c-desc') && q.items[i].image_data);
+    setImage(i, file.getAsFile(), two ? 2 : 1);
   });
   paper.addEventListener('dragover', e => { if (e.target.closest('.img-drop')) e.preventDefault(); });
   paper.addEventListener('drop', e => {
     const d = e.target.closest('.img-drop');
     if (!d || !e.dataTransfer.files[0]) return;
     e.preventDefault();
-    setImage(+d.closest('tr').dataset.i, e.dataTransfer.files[0]);
+    setImage(+d.closest('tr').dataset.i, e.dataTransfer.files[0], d.classList.contains('img-drop2') ? 2 : 1);
   });
 
-  async function setImage(i, file) {
+  async function setImage(i, file, slot) {
     if (!file || !file.type.startsWith('image/')) { UI.toast('ไฟล์นี้ไม่ใช่รูป'); return; }
+    const k = slot === 2 ? 'image2' : 'image';
     try {
-      q.items[i].image_data = await shrink(file);
-      delete q.items[i].image_id;              // รูปใหม่ → อัปโหลดใหม่ตอนบันทึก
+      q.items[i][k + '_data'] = await shrink(file);
+      delete q.items[i][k + '_id'];              // รูปใหม่ → อัปโหลดใหม่ตอนบันทึก
       rerenderItems(); touch();
     } catch (_) { UI.toast('เปิดรูปไม่ได้'); }
   }
@@ -570,7 +671,7 @@
 
   // ---------------- บันทึก ----------------
   async function save(quiet) {
-    const items = q.items.filter(it => String(it.description || '').trim() || it.qty || it.image_data);
+    const items = q.items.filter(it => String(it.description || '').trim() || it.qty || it.image_data || it.image2_data);
     if (!String(q.customer_name || '').trim()) { await UI.alert('กรุณากรอกชื่อลูกค้า'); focusK('customer_name'); return false; }
     if (!items.length) { await UI.alert('กรุณาใส่สินค้าอย่างน้อย 1 รายการ'); return false; }
     const badRow = items.findIndex(it => isNaN(Number(String(it.qty || 0).replace(/,/g, ''))) || isNaN(Number(String(it.unit_price || 0).replace(/,/g, ''))));
@@ -581,7 +682,7 @@
     await matchIndustry();
 
     const payload = clone(q);
-    payload.items = items.map(it => it.image_id ? Object.assign({}, it, { image_data: undefined }) : it);
+    payload.items = items.map(it => Object.assign({}, it, it.image_id ? { image_data: undefined } : {}, it.image2_id ? { image2_data: undefined } : {}));
     delete payload.sign_data; payload.sign_on = !!q.sign_on;
     const r = await Api.call('saveQuote', { quote: payload }, { label: 'กำลังบันทึก...', keepOnAuthFail: true });
     if (!r.success) {
@@ -679,7 +780,7 @@
     if (mode !== 'edit' || !dirty || !hasContent()) return;
     try { localStorage.setItem(draftKey(), JSON.stringify(q)); }
     catch (_) {      // รูปใหญ่จนเต็มที่เก็บ → เก็บแบบไม่มีรูป
-      try { const lite = clone(q); lite.items.forEach(it => delete it.image_data); localStorage.setItem(draftKey(), JSON.stringify(lite)); } catch (__) {}
+      try { const lite = clone(q); lite.items.forEach(it => { delete it.image_data; delete it.image2_data; }); localStorage.setItem(draftKey(), JSON.stringify(lite)); } catch (__) {}
     }
   }
   function readDraft() { try { return JSON.parse(localStorage.getItem(`qt_draft_${user.id}_new`)); } catch (_) { return null; } }
@@ -687,7 +788,7 @@
 
   // เตือนก่อนออกจากหน้า เฉพาะตอนที่กรอกข้อมูลจริงแล้ว (ฟอร์มว่าง/แก้แค่ข้อความคงที่ = ไม่เตือน)
   const hasContent = () => String(q.customer_name || '').trim() ||
-    q.items.some(it => String(it.description || '').trim() || it.qty || it.unit_price || it.image_data);
+    q.items.some(it => String(it.description || '').trim() || it.qty || it.unit_price || it.image_data || it.image2_data);
   window.addEventListener('beforeunload', e => {
     if (dirty && mode === 'edit' && hasContent()) { writeDraft(); e.preventDefault(); e.returnValue = ''; }
   });
