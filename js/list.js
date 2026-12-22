@@ -301,7 +301,7 @@
         <td>${canEdit(q)
           ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}>${ST[k]}</option>`).join('')}</select>`
           : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}</td>
-        <td class="nowrap">${user.role !== 'view' ? `<a class="btn btn-sm" href="quote.html?copy=${encodeURIComponent(q.doc_no)}" title="คัดลอกเป็นใบใหม่">📄</a>` : ''}</td>
+        <td class="nowrap">${user.role !== 'view' ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
   }
@@ -385,6 +385,18 @@
   $('f-year').addEventListener('change', () => load(Number($('f-year').value)));
   $('b-reload').onclick = async () => { await load(Number($('f-year').value), true); if (tab === 'real') loadReal(true); };
 
+  // ปุ่ม แก้ไข/คัดลอก ในรายการ → เลือกว่าจะแก้ใบเดิม หรือคัดลอกเป็นใบใหม่
+  function editOrCopy(doc, can) {
+    const u = encodeURIComponent(doc);
+    const m = UI.modal(`<h3>${esc(doc)}</h3>
+      <div class="done-actions">
+        ${can ? `<a class="btn btn-primary btn-lg" href="quote.html?doc=${u}">✏️ แก้ไขใบนี้<br><small style="font-weight:400">เลขที่เดิม · แก้แล้วบันทึกทับ</small></a>` : ''}
+        <a class="btn btn-lg${can ? '' : ' btn-primary'}" href="quote.html?copy=${u}">📄 คัดลอกเป็นใบใหม่<br><small style="font-weight:400">ได้เลขที่ใหม่ · ใบเดิมไม่เปลี่ยน</small></a>
+        <button class="btn" data-x>ยกเลิก</button>
+      </div>`, { cls: 'modal-done' });
+    m.el.querySelector('[data-x]').onclick = () => m.close();
+  }
+
   $('panel').addEventListener('click', e => {
     const h = e.target.closest('th[data-sort]');
     if (h) {
@@ -394,6 +406,8 @@
     }
     const v = e.target.closest('[data-vat]');
     if (v) { sessionStorage.setItem('qt_vat', v.dataset.vat); draw(); return; }
+    const ec = e.target.closest('[data-ec]');
+    if (ec) { editOrCopy(ec.dataset.ec, !!ec.dataset.can); return; }
     const b = e.target.closest('[data-sale]');
     if (b) { saleAction(b.dataset.sale, b.dataset.doc, b.dataset.so); return; }
     const a = e.target.closest('[data-search]');
