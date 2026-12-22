@@ -654,11 +654,9 @@
     UI.toast('ความกว้างคอลัมน์กลับเป็นแบบเดิม');
   });
 
-  // เส้นแถวสินค้า: ลากขึ้น/ลง = ความสูงแถว (row_h มม.) · แถวเตี้ยลง → รูปที่ 1 ย่อตาม · ดับเบิลคลิก = พอดีอัตโนมัติ
+  // เส้นแถวสินค้า: ลากขึ้น/ลง = ความสูงแถว (row_h มม.) · ไม่ย่อรูปให้ (รูปใหญ่ไปให้เซลล์ลาก ⇲ เอง) · ดับเบิลคลิก = พอดีอัตโนมัติ
   function applyRowH(tr, it) {
     tr.style.height = Number(it.row_h) ? it.row_h + 'mm' : '';
-    const im = tr.querySelector('.c-img .img-drop img'), h = Doc.img1MaxH(it, true);
-    if (im) im.style.maxHeight = h ? h + 'mm' : '';
   }
   paper.addEventListener('pointerdown', e => {
     const h = e.target.closest('.row-rs');

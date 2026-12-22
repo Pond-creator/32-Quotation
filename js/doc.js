@@ -16,15 +16,9 @@ const Doc = (() => {
   }
   const colW = (c1, tpl) => { const b = baseOf(tpl); return [c1, b[1] - (c1 - b[0]), b[2], b[3], b[4]].map(x => x.toFixed(2) + '%'); };
   const cols = (items, tpl) => `<colgroup class="cg">${colW(imgCol(items, tpl), tpl).map(w => `<col style="width:${w}">`).join('')}</colgroup>`;
-  // ความสูงแถว (row_h มม.) ที่เซลล์ลากเส้นแถวเอง: แถวเตี้ยลง → รูปที่ 1 ย่อตาม · ต่ำสุดเท่าที่ข้อความ/รูปอื่นในแถวยอม
-  const img1MaxH = (it, edit) => Number(it.row_h) ? Math.max(6, Number(it.row_h) - (edit ? 16 : it.code ? 8 : 4)) : 0;
+  // ความสูงแถว (row_h มม.) ที่เซลล์ลากเส้นแถวเอง · ไม่ย่อรูปให้ (รูปล้น/ใหญ่ไป เซลล์ลากมุม ⇲ ปรับเอง) · ต่ำสุดเท่าที่ข้อความ/รูปในแถวยอม
   const rowStyle = it => Number(it.row_h) ? ` style="height:${Number(it.row_h)}mm"` : '';
-  const imgStyle = (it, edit) => {
-    const w = Number(it.img_w), h = img1MaxH(it, edit), st = [];
-    if (w) st.push(`--w:${w}`);
-    if (h) st.push(`max-height:${h}mm`);
-    return (w ? ' class="sz"' : '') + (st.length ? ` style="${st.join(';')}"` : '');
-  };
+  const imgStyle = it => Number(it.img_w) ? ` class="sz" style="--w:${Number(it.img_w)}"` : '';
   // รูปที่ 2: img2_w = % ความกว้างช่อง DESCRIPTION · img2_x = ตำแหน่งซ้าย→ขวา (0-100% ของที่ว่าง) · img2_y = เลื่อนลง (มม.)
   function img2Css(it) {
     const w = Number(it.img2_w), x = Number(it.img2_x) || 0, y = Number(it.img2_y) || 0;
@@ -126,7 +120,7 @@ const Doc = (() => {
     return `<tr class="it" data-i="${i}"${rowStyle(it)}>
       <td class="c-img">
         <div class="img-drop f-cell" tabindex="0" title="คลิกเลือกรูป หรือ คัดลอกรูปแล้วกด Ctrl+V">
-          ${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it, true)}><button class="img-x" title="ลบรูป">×</button><span class="img-rs" title="ลากเพื่อปรับขนาดรูป · ดับเบิลคลิก = ขนาดปกติ">⇲</span>` : '<span>🖼️ คลิกเลือกรูป<br>หรือ Ctrl+V วางรูป</span>'}
+          ${it.image_data ? `<img src="${it.image_data}" alt=""${imgStyle(it)}><button class="img-x" title="ลบรูป">×</button><span class="img-rs" title="ลากเพื่อปรับขนาดรูป · ดับเบิลคลิก = ขนาดปกติ">⇲</span>` : '<span>🖼️ คลิกเลือกรูป<br>หรือ Ctrl+V วางรูป</span>'}
         </div>
         <input class="f f-code" data-ik="code" value="${esc(it.code || '')}" placeholder="รหัสสินค้า (ถ้ามี)">
 <div class="row-rs no-print" title="ลากเส้นขึ้น/ลง = ปรับความสูงแถว (เหมือน Excel) · ดับเบิลคลิก = พอดีอัตโนมัติ"></div>
@@ -223,5 +217,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, img2Css, img1MaxH, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
+  return { render, itemRow, pageFooter, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
 })();
