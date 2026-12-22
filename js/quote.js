@@ -325,34 +325,14 @@
 
   // จำลองการตัดหน้า A4 (พื้นที่พิมพ์ 190×275 มม.): ส่วนที่ห้ามตัดกลาง (แถวสินค้า ยอดรวม เงื่อนไข ลายเซ็น) ถ้าคร่อมเส้น → ดันขึ้นหน้าใหม่ เหมือนตอนพิมพ์จริง
   async function paginate(box) {
-    await Promise.all([...box.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
     const doc = box.querySelector('.doc');
+    await Doc.imgsReady(box);
+    if (!doc.isConnected) return;      // กดปุ่มรัวๆ → วาดใหม่ไปแล้ว ไม่จัดหน้าซ้อน
     const t = document.createElement('div'); t.style.height = '100mm'; box.appendChild(t);
     const PH = t.getBoundingClientRect().height / 100 * 275; t.remove();
     const s = q.template.fit1 ? Doc.fitOne(doc, PH) : 1;
-    const units = [];
-    [...doc.children].forEach(ch => {
-      if (ch.matches('table.items, table.info')) ch.querySelectorAll('tbody tr').forEach(tr => units.push({ el: tr, tr: true, head: ch.matches('.items') ? ch.querySelector('thead').getBoundingClientRect().height : 0 }));
-      else units.push({ el: ch, split: ch.matches('.doc-head') });
-    });
-    let page = 1;
-    for (const u of units) {
-      for (let guard = 0; guard < 50; guard++) {
-        const top0 = doc.getBoundingClientRect().top, r = u.el.getBoundingClientRect();
-        const a = r.top - top0, b = r.bottom - top0, end = page * PH;
-        if (b <= end + 0.5) break;
-        if (a >= end) { page++; continue; }
-        if (u.split || b - a > PH) { page++; continue; }
-        const gap = end - a;
-        if (u.tr) {
-          const sp = document.createElement('tr'); sp.className = 'pv-gap';
-          sp.innerHTML = `<td colspan="5" style="height:${gap + u.head}px"></td>`;
-          u.el.parentNode.insertBefore(sp, u.el);
-        } else u.el.style.marginTop = (parseFloat(getComputedStyle(u.el).marginTop) + gap) + 'px';
-        page++; break;
-      }
-    }
-    const H = doc.getBoundingClientRect().height, pages = Math.max(1, Math.ceil((H - 1) / PH));
+    const pages = Doc.flow(doc, PH);
+    Doc.pinFoot(doc, PH, pages, s);
     for (let k = 1; k < pages; k++) {
       const m = document.createElement('div'); m.className = 'pv-break'; m.style.top = (k * PH) + 'px';
       m.innerHTML = `<span>✂ หน้า ${k + 1}</span>`; box.appendChild(m);
@@ -1017,12 +997,9 @@
     const hide = doc.template && doc.template.hide_docno;   // 🏛️ ไม่พิมพ์เลขที่ → ไม่ใส่เลขที่มุมกระดาษ/ชื่อไฟล์ด้วย
     Doc.pageFooter(hide ? '' : Doc.docLabel(doc));
     await document.fonts.ready;
-    await Promise.all([...area.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
-    if (doc.template && doc.template.fit1) {                // 📄 บีบให้อยู่หน้าเดียว
-      const t = document.createElement('div'); t.style.height = '100mm'; area.appendChild(t);
-      const PH = t.getBoundingClientRect().height / 100 * 275 - 2; t.remove();
-      Doc.fitOne(area.querySelector('.doc'), PH);
-    }
+    await Doc.imgsReady(area);
+    await Promise.race([Promise.all([...area.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null)), new Promise(ok => setTimeout(ok, 2000))]);
+    Doc.layoutPrint(area, !!(doc.template && doc.template.fit1));   // 📄 บีบหน้าเดียว + ท้ายใบยึดล่างสุด
     const oldTitle = document.title;
     document.title = (hide ? `ใบเสนอราคา ${doc.customer_name}` : `${Doc.docLabel(doc)} ${doc.customer_name}`).replace(/[\\/:*?"<>|]/g, ' ');   // = ชื่อไฟล์ตอนบันทึก PDF
     const done = () => { document.title = oldTitle; area.innerHTML = ''; window.removeEventListener('afterprint', done); };

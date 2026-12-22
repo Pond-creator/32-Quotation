@@ -231,6 +231,63 @@ const Doc = (() => {
     return s;
   }
 
+  // รอรูปพร้อม (รู้ขนาดแล้ว) · รอไม่เกิน 4 วิ กันค้างถ้ารูปมีปัญหา/แท็บถูกพับอยู่
+  function imgsReady(root) {
+    const all = [...root.querySelectorAll('img')].map(im => im.complete ? null : new Promise(ok => { im.addEventListener('load', ok); im.addEventListener('error', ok); }));
+    return Promise.race([Promise.all(all), new Promise(ok => setTimeout(ok, 4000))]);
+  }
+  // จำลองการตัดหน้า A4: ของที่ห้ามตัดกลางถ้าไม่พอหน้า → ใส่ช่องว่างดันไปหน้าถัดไป · คืนจำนวนหน้า (ใช้ทั้งตัวอย่างและตอนพิมพ์)
+  function flow(doc, PH) {
+    const units = [];
+    [...doc.children].forEach(ch => {
+      if (ch.matches('table.items, table.info')) ch.querySelectorAll('tbody tr').forEach(tr => units.push({ el: tr, tr: true, head: ch.matches('.items') ? ch.querySelector('thead').getBoundingClientRect().height : 0 }));
+      else units.push({ el: ch, split: ch.matches('.doc-head') });
+    });
+    let page = 1;
+    for (const u of units) {
+      for (let guard = 0; guard < 50; guard++) {
+        const top0 = doc.getBoundingClientRect().top, r = u.el.getBoundingClientRect();
+        const a = r.top - top0, b = r.bottom - top0, end = page * PH;
+        if (b <= end + 0.5) break;
+        if (a >= end) {      // ขอบหน้าตกตรงช่องว่างเหนือชิ้นนี้ → เบราว์เซอร์ตัดช่องว่างที่เหลือทิ้ง ชิ้นนี้เริ่มที่หัวหน้าถัดไปพอดี
+          const mt = u.tr ? 0 : parseFloat(getComputedStyle(u.el).marginTop) || 0;
+          if (a > end && a - mt < end) u.el.style.marginTop = (mt - (a - end)) + 'px';
+          page++; continue;
+        }
+        if (u.split || b - a > PH) { page++; continue; }
+        const gap = end - a;
+        if (u.tr) {
+          const sp = document.createElement('tr'); sp.className = 'pv-gap';
+          sp.innerHTML = `<td colspan="5" style="height:${gap + u.head}px"></td>`;
+          u.el.parentNode.insertBefore(sp, u.el);
+        } else u.el.style.marginTop = (parseFloat(getComputedStyle(u.el).marginTop) + gap) + 'px';
+        page++; break;
+      }
+    }
+    return Math.max(1, Math.ceil((doc.getBoundingClientRect().height - 1) / PH));
+  }
+  // บรรทัดที่อยู่บริษัท (.doc-foot) ยึดล่างสุดของหน้าสุดท้ายเสมอ · เผื่อ 1.5 มม. กันเครื่องพิมพ์ปัดเศษแล้วตกไปหน้าใหม่
+  // วิธี: ให้ใบสูงเต็มจำนวนหน้า แล้ววางท้ายใบชิดขอบล่างของใบ (เว้นที่ไว้เท่าความสูงท้ายใบ ไม่ทับเนื้อหา)
+  function pinFoot(doc, PH, pages, s) {
+    const f = doc.querySelector('.doc-foot'); if (!f) return;
+    s = s || 1;
+    const room = f.getBoundingClientRect().height / s + (parseFloat(getComputedStyle(f).marginTop) || 0);
+    doc.style.paddingBottom = room + 'px';
+    doc.style.minHeight = (pages * PH - PH / 275 * 1.5) / s + 'px';
+    doc.classList.add('pinned');
+  }
+  // จัดหน้าก่อนพิมพ์: บีบหน้าเดียว (ถ้าเลือก) + ดันท้ายใบลงล่างสุด · คำนวณบนสำเนา ไม่ใส่ช่องว่างจำลองลงใบจริง (เบราว์เซอร์ตัดหน้าเอง)
+  function layoutPrint(area, fit1) {
+    const doc = area.querySelector('.doc');
+    const t = document.createElement('div'); t.style.height = '100mm'; area.appendChild(t);
+    const PH = t.getBoundingClientRect().height / 100 * 275; t.remove();
+    const s = fit1 ? fitOne(doc, PH - 2) : 1;
+    const copy = doc.cloneNode(true); area.appendChild(copy);
+    const pages = flow(copy, PH);
+    copy.remove();
+    pinFoot(doc, PH, pages, s);
+  }
+
   // ใส่เลขเอกสารที่มุมล่างซ้ายทุกหน้าตอนพิมพ์
   // เลขที่ + rev (ใบที่จบแล้วถูกแก้) เช่น QTTR20260009 (rev.01)
   const revTxt = q => Number(q && q.rev_no) > 0 ? ` (rev.${String(q.rev_no).padStart(2, '0')})` : '';
@@ -250,5 +307,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { IND, render, itemRow, pageFooter, fitOne, docLabel, revTxt, stamp, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
+  return { IND, render, itemRow, pageFooter, fitOne, imgsReady, flow, pinFoot, layoutPrint, docLabel, revTxt, stamp, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
 })();

@@ -106,6 +106,8 @@
 .signs .s-col:first-child .stamp { position: absolute; right: -9mm; top: 9mm; margin: 0; }
 .stamp { width: 16mm; height: 16mm; border: 1px solid #888; border-radius: 50%; font-size: 6.5pt; display: flex; align-items: center; justify-content: center; color: #555; margin-top: 3px; }
 .doc-foot { display: flex; align-items: center; justify-content: center; gap: 2.5mm; text-align: center; font-size: 8.5pt; margin-top: 10px; border-top: 1px solid #000; padding-top: 3px; break-inside: avoid; }
+.doc.pinned { position: relative; box-sizing: border-box; }
+.doc.pinned .doc-foot { position: absolute; left: 0; right: 0; bottom: 0; margin-top: 0; }   /* ยึดล่างสุดของหน้าสุดท้าย */
 .doc-foot .logo { height: 6mm; width: auto; flex: none; }
 
 /* ============================================================
