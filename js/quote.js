@@ -262,7 +262,7 @@
       const r = await Api.call('approveQuote', { doc_no: q.doc_no, image, updated_at: q.updated_at }, { label: 'กำลังอนุมัติ...' });
       if (r.success && image) { mySign = image; Api.clearCache(); }
       m.close();
-      if (after(r)) UI.toast(`อนุมัติใบ ${q.doc_no} แล้ว ✓ เซลล์พิมพ์ได้แล้ว`);
+      if (after(r)) approvedDialog();
     };
   }
 
@@ -957,6 +957,32 @@
   function focusK(k) { const el = paper.querySelector(`[data-k="${k}"]`); if (el) el.focus(); }
 
   // ป็อปอัพกลางจอหลังบันทึก — เลือกพิมพ์ หรือไปทำอย่างอื่นต่อ
+  // หลังอนุมัติ: ไปใบถัดไปที่รออยู่ (เก่าสุดก่อน) / กลับหน้ารายการ / ดูใบนี้ต่อ · เปิดทันที แล้วค่อยเติมจำนวนใบที่เหลือ
+  async function approvedDialog() {
+    const m = UI.modal(`
+      <div class="done-ico">✅</div>
+      <h3 class="center">อนุมัติเรียบร้อย</h3>
+      <p class="center">เลขที่ <b>${esc(Doc.docLabel(q))}</b> · ${esc(q.customer_name)}<br>ยอดรวม <b>${Doc.money(q.total)}</b> บาท · เซลล์ ${esc(q.owner_name || '')}<br><small class="mut">เซลล์พิมพ์ส่งลูกค้าได้แล้ว</small></p>
+      <div class="done-actions">
+        <button class="btn btn-primary btn-lg" data-a="next" disabled>⏳ กำลังดูใบที่เหลือ...</button>
+        <button class="btn" data-a="list">📋 กลับหน้ารายการ</button>
+        <button class="btn" data-a="stay">👁️ ดูใบนี้ต่อ</button>
+      </div>`, { cls: 'modal-done' });
+    const $a = a => m.el.querySelector(`[data-a=${a}]`), done = q.doc_no, nx = $a('next');
+    let left = null;
+    $a('stay').onclick = m.close;
+    $a('list').onclick = () => { location.href = 'list.html' + (left && left.length ? '?f=appr' : ''); };
+    const r = await Api.call('listQuotes', { year: Number(String(q.doc_date).slice(0, 4)) || '' }, { silent: true, cache: true, fresh: true });
+    if (!r.success) { nx.remove(); $a('list').classList.add('btn-primary'); return; }
+    left = r.quotes.filter(x => x.appr === 'wait' && x.status !== 'cancel' && x.doc_no !== done)
+      .sort((a, b) => String(a.saved_at || a.updated_at).localeCompare(String(b.saved_at || b.updated_at)));
+    if (!left.length) { nx.outerHTML = '<p class="center" style="margin:0;color:var(--ok);font-weight:600">🎉 ไม่มีใบรออนุมัติแล้ว</p>'; $a('list').classList.add('btn-primary'); return; }
+    nx.disabled = false;
+    nx.textContent = `➡️ ใบถัดไป (เหลือ ${left.length} ใบ)`;
+    nx.title = `${left[0].doc_no} · ${left[0].customer_name}`;
+    nx.onclick = () => { location.href = 'quote.html?doc=' + encodeURIComponent(left[0].doc_no); };
+  }
+
   function doneDialog() {
     const m = UI.modal(`
       <div class="done-ico">✅</div>

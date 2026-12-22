@@ -540,5 +540,9 @@
     setInterval(() => { mark(); if (Date.now() - lastPull >= EVERY) auto(); }, 15000);
   }
 
+  if (new URLSearchParams(location.search).get('f') === 'appr') {     // มาจากป็อปอัพหลังอนุมัติ → เปิดมาเห็นใบที่ยังรอเลย
+    $('f-status').value = 'appr'; sort.list = ['act', -1]; setTab('list', true);
+    history.replaceState(null, '', 'list.html');
+  }
   load(new Date().getFullYear());
 })();
