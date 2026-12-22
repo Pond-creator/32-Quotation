@@ -72,6 +72,9 @@
     return `<div class="viz"><div class="viz-h">📊 มูลค่าเสนอรายเดือน <span class="lgd-in"><i class="b-all"></i>เสนอทั้งหมด <i class="b-won"></i>ได้งาน</span></div>
       <svg viewBox="0 0 ${W} ${H}" class="mbars" role="img" aria-label="มูลค่าเสนอรายเดือน"><line x1="0" x2="${W}" y1="${base}" y2="${base}" class="ax"/>${bars}</svg></div>`;
   }
+  const LATE = 7;            // อนุมัติแล้ว/ส่งลูกค้าแล้ว รอผลครบกี่วัน = ควรโทรตาม
+  let why = null;            // รายการเหตุผลจากหลังบ้าน (v32+) · null = หลังบ้านยังไม่ Deploy → ไม่ถามเหตุผล
+  const isLate = q => q.wd >= LATE;
   let all = [], pm = null, pmKey = null, tab = 'list', sort = { list: ['doc_no', -1], cust: ['value', -1], sales: ['value', -1], ind: ['value', -1], month: ['key', 1] };
 
   MONTHS.forEach((m, i) => $('f-month').insertAdjacentHTML('beforeend', `<option value="${i + 1}">${m}</option>`));
@@ -100,10 +103,18 @@
     pulledAt = new Date().toTimeString().slice(0, 5).replace(':', '.');
     applyList(r, y);
   }
+  function applyWd() {
+    // wd = รอผลมากี่วัน: นับจากวันที่ Manager อนุมัติ (ใบก่อนขึ้นระบบ = วันที่ในใบ) · -1 = ไม่ได้รอผล/ยังไม่อนุมัติ
+    all.forEach(q => {
+      const t = new Date(String((q.appr === 'ok' && q.approved_at) || q.doc_date || '').replace(' ', 'T')).getTime();
+      q.wd = q.status === 'open' && q.appr !== 'wait' && t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : -1;
+    });
+  }
   function applyList(r, year) {
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
-    all = r.quotes;
+    all = r.quotes; why = r.why || null;
     all.forEach(q => q.act = String((q.appr === 'ok' && q.approved_at) || q.saved_at || q.updated_at || q.created_at || ''));   // เวลาล่าสุดของใบ
+    applyWd();
     const sel = $('f-year');
     const cur = new Date().getFullYear();
     const years = [...new Set([cur, ...r.years])].sort((a, b) => b - a);
@@ -126,7 +137,7 @@
     const m = $('f-month').value, o = $('f-owner').value, s = anyStatus ? '' : $('f-status').value, ind = $('f-ind').value;
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter(q => {
-      if (s === 'appr' || s === 'approk' ? (q.appr !== (s === 'appr' ? 'wait' : 'ok') || q.status === 'cancel') : s ? q.status !== s : q.status === 'cancel') return false;
+      if (s === 'late' ? !isLate(q) : s === 'appr' || s === 'approk' ? (q.appr !== (s === 'appr' ? 'wait' : 'ok') || q.status === 'cancel') : s ? q.status !== s : q.status === 'cancel') return false;
       if (m && Number(String(q.doc_date).slice(5, 7)) !== Number(m)) return false;
       if (o && q.owner_name !== o) return false;
       if (ind && (q.industry || '-') !== ind) return false;
@@ -142,12 +153,12 @@
     const rows = filtered();
     // การ์ดสรุป
     const sum = (arr, k) => arr.reduce((s, q) => s + (Number(q[k]) || 0), 0);
-    const won = rows.filter(q => q.status === 'won'), lost = rows.filter(q => q.status === 'lost');
-    const decided = won.length + lost.length;
+    const won = rows.filter(q => q.status === 'won');
     const custs = new Set(rows.map(q => (q.tax_id || q.customer_name).trim()));
     // ตัวเลขอนุมัติ: ตามปี/เดือน/เซลล์ที่เลือก แต่ไม่ขึ้นกับช่องสถานะ → กดกรองแล้วเลขไม่เปลี่ยน
     const base = filtered(true), fs = $('f-status').value;
     const waitN = base.filter(q => q.appr === 'wait').length, okN = base.filter(q => q.appr === 'ok').length, preN = base.filter(q => q.appr === 'pre').length;
+    const lateQ = base.filter(isLate), openN = base.filter(q => q.status === 'open').length;
     const on = k => fs === k ? ' on' : '';
     const revN = rows.reduce((t, q) => t + (Number(q.rev_no) || 0), 0), draftN = rows.reduce((t, q) => t + (Number(q.draft_count) || 0), 0);
     $('cards').innerHTML = `
@@ -158,14 +169,15 @@
       <div class="card${waitN ? ' appr-card' : ''}"><div class="k">Manager อนุมัติ</div>
         <button class="num-pick${on('appr')}" data-f="appr" title="กดดูเฉพาะใบที่รออนุมัติ · กดซ้ำ = ดูทั้งหมด"><span>🟠 รออนุมัติ</span><b>${waitN}</b></button>
         <button class="num-pick ok${on('approk')}" data-f="approk" title="กดดูเฉพาะใบที่อนุมัติแล้ว · กดซ้ำ = ดูทั้งหมด"><span>🟢 อนุมัติแล้ว</span><b>${okN}</b></button><div class="s">${pulling ? '⏳ กำลังดึงข้อมูลล่าสุด...' : pulledAt && (fs === 'appr' || fs === 'approk') ? `✓ ข้อมูลล่าสุด ${pulledAt} น.` : waitN ? (Auth.approver(user) ? 'กดดูใบที่รอ แล้วเปิดเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้') : 'ไม่มีใบค้างอนุมัติ'}${preN ? ` · ก่อนขึ้นระบบ ${preN}` : ''}</div></div>
-      <div class="card"><div class="k">อัตราได้งาน</div><div class="v">${decided ? Math.round(won.length * 100 / decided) + '%' : '-'}</div><div class="s">จากที่ทราบผลแล้ว ${decided} ใบ · รอผล ${rows.filter(q => q.status === 'open').length}</div></div>`;
+      <div class="card flt${lateQ.length ? ' late' : ''}${on('late')}" data-f="late" title="อนุมัติแล้ว แต่ลูกค้ายังไม่ตอบ ครบ ${LATE} วันขึ้นไป · กดดูว่าควรโทรตามใบไหน · กดซ้ำ = ดูทั้งหมด"><div class="k">⏰ รอผลเกิน ${LATE} วัน<b class="go">${fs === 'late' ? '✓ ดูอยู่' : 'กดดู ›'}</b></div><div class="v">${lateQ.length} ใบ</div><div class="s">${lateQ.length ? `ควรโทรตาม · ${money0(sum(lateQ, 'subtotal'))} บาท` : 'ไม่มีใบค้างนาน 👍'} · รอผลทั้งหมด ${openN}</div></div>`;
 
     // การ์ด = ปุ่มกรอง: กดเลือก · กดซ้ำหรือกด "ใบเสนอราคา" = กลับมาดูทั้งหมด
     $('cards').querySelectorAll('[data-f]').forEach(c => c.onclick = () => {
       const k = c.dataset.f === fs ? '' : c.dataset.f, ap = k === 'appr' || k === 'approk';
       $('f-status').value = k;
       if (ap) sort.list = ['act', -1];                                   // ใบที่เพิ่งบันทึก/เพิ่งอนุมัติ อยู่บนสุด
-      else if (sort.list[0] === 'act') sort.list = ['doc_no', -1];
+      else if (k === 'late') sort.list = ['wd', -1];                     // รอนานสุดอยู่บน
+      else if (sort.list[0] === 'act' || sort.list[0] === 'wd') sort.list = ['doc_no', -1];
       setTab('list');
       if (ap) pullAppr();
     });
@@ -174,6 +186,7 @@
     if (tab === 'sales') drawGroup(rows, q => q.owner_name, 'เซลล์', q => q.owner_name, false);
     if (tab === 'ind') drawGroup(rows, q => q.industry || '(ยังไม่ระบุ)', 'ประเภทธุรกิจ', q => q.industry || '(ยังไม่ระบุ)', false, 'ind');
     if (tab === 'month') drawMonth(rows);
+    if (tab === 'why') drawWhy();
     if (tab === 'real') drawReal(rows);
   }
 
@@ -321,6 +334,50 @@
     return n ? ` <button class="btn btn-sm att-btn" data-signed="${esc(q.doc_no)}" title="ดูใบที่ลูกค้าเซ็น · แนบเพิ่ม">📎 ใบลูกค้าเซ็น${n > 1 ? ` (${n})` : ''}</button>`
       : ` <button class="btn btn-sm att-btn old" data-signed="${esc(q.doc_no)}" title="ฉบับปัจจุบันลูกค้ายังไม่ได้เซ็น · กดดูใบเซ็นของฉบับเก่า">📎 ใบเซ็นฉบับเก่า</button>`;
   }
+  // เหตุผลใต้สถานะ ไม่ได้งาน/ยกเลิก · เจ้าของใบกดเพื่อแก้/เติมได้
+  function whyTag(q, can) {
+    if (q.status !== 'lost' && q.status !== 'cancel') return '';
+    if (!q.out_reason) return can && why ? `<div><button class="btn btn-sm why-miss" data-why="${esc(q.doc_no)}">⚠️ ใส่เหตุผล</button></div>` : '';
+    const t = `${esc(q.out_reason)}${q.out_note ? ' 💬' : ''}`, tip = esc((q.out_note || q.out_reason) + (can ? ' · กดเพื่อแก้' : ''));
+    return `<div>${can ? `<button class="tag why-tag" data-why="${esc(q.doc_no)}" title="${tip}">${t}</button>` : `<span class="tag why-tag" title="${tip}">${t}</span>`}</div>`;
+  }
+  // บันทึกสถานะที่ต้องมีเหตุผล · คืน true เมื่อบันทึกแล้ว
+  async function saveReason(q, status) {
+    let list = why, cur = q.status === status ? { reason: q.out_reason, note: q.out_note } : {};
+    for (let i = 0; i < 3; i++) {
+      let a = null;
+      if (list) { a = await UI.askReason(Doc.docLabel(q), status, list[status], cur); if (!a) return false; }
+      const r = await Api.call('setStatus', Object.assign({ doc_no: q.doc_no, status }, a || {}), { label: 'กำลังบันทึก...' });
+      if (r.success) { q.status = status; q.wd = -1; q.out_reason = a ? a.reason : ''; q.out_note = a ? a.note : ''; UI.toast(`${q.doc_no} → ${ST[status]}${a ? ' · ' + a.reason : ''}`); return true; }
+      if (r.code !== 'NEED_REASON' || !r.why) { UI.alert(r.message); return false; }
+      list = why = r.why; cur = a || cur;                                // หลังบ้านเพิ่งอัปเดต → ถามเหตุผลแล้วบันทึกใหม่
+    }
+    return false;
+  }
+  // ---------- รายงาน: ทำไมไม่ได้งาน / ยกเลิก (ไม่ขึ้นกับช่องสถานะ ใช้ปี/เดือน/เซลล์/ประเภท/คำค้น) ----------
+  function drawWhy() {
+    const keep = $('f-status').value, pick = s => { $('f-status').value = s; const r = filtered(); $('f-status').value = keep; return r; };
+    const lost = pick('lost'), can = pick('cancel');
+    if (!lost.length && !can.length) { $('panel').innerHTML = '<div class="empty">ยังไม่มีใบที่ไม่ได้งานหรือยกเลิก ตามเงื่อนไขนี้</div>'; return; }
+    const block = (rows, title, cls) => {
+      const total = rows.reduce((s, q) => s + q.subtotal, 0);
+      if (!rows.length) return `<h3 class="sec">${title} <span class="mut">— ไม่มี</span></h3>`;
+      const g = {};
+      rows.forEach(q => { const k = q.out_reason || ''; const o = g[k] || (g[k] = { k, n: 0, v: 0 }); o.n++; o.v += q.subtotal; });
+      const arr = Object.values(g).sort((a, b) => !a.k - !b.k || b.n - a.n || b.v - a.v), max = Math.max(...arr.map(o => o.n));
+      return `<h3 class="sec">${title} <span class="mut">${rows.length} ใบ · ${money0(total)} บาท (ก่อน VAT)</span></h3>
+        <table class="grid"><thead><tr><th>เหตุผล</th><th class="r">จำนวนใบ</th><th class="r">สัดส่วน</th><th style="width:28%"></th><th class="r">มูลค่า (ก่อน VAT)</th></tr></thead><tbody>
+        ${arr.map(o => `<tr${o.k ? '' : ' class="mut"'}><td>${o.k ? `<b>${esc(o.k)}</b>` : '(ยังไม่ใส่เหตุผล)'}</td><td class="r">${o.n}</td><td class="r"><b>${pctTxt(pct(o.n, rows.length))}</b></td>
+          <td><div class="bar-mini ${cls}"><i style="width:${(o.n / max * 100).toFixed(1)}%"></i></div></td><td class="r">${money(o.v)}</td></tr>`).join('')}</tbody></table>`;
+    };
+    const rows = [...lost, ...can].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    $('panel').innerHTML = `<div class="why-rep">${block(lost, '📉 ไม่ได้งาน เพราะอะไร', 'bad')}${block(can, '🚫 ยกเลิก เพราะอะไร', 'gray')}
+      <h3 class="sec">รายละเอียดทีละใบ <span class="mut">ล่าสุดอยู่บน</span></h3>
+      <table class="grid"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>เซลล์</th><th class="r">ก่อน VAT</th><th>สถานะ</th><th>เหตุผล</th><th>รายละเอียด</th></tr></thead><tbody>
+      ${rows.map(q => `<tr><td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a><div class="mut">${Doc.dmy(q.doc_date)}</div></td><td>${esc(q.customer_name)}</td>
+        <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td><td class="r">${money(q.subtotal)}</td><td class="nowrap"><span class="st st-${q.status}">${ST[q.status]}</span></td>
+        <td>${whyTag(q, user.role === 'admin' || (user.role === 'sales' && String(q.owner_id) === String(user.id))) || '<span class="mut">-</span>'}</td><td>${esc(q.out_note || '')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
   function drawList(rows) {
     if (!rows.length) { $('panel').innerHTML = '<div class="empty">ไม่มีใบเสนอราคาตามเงื่อนไขนี้</div>'; return; }
     sortRows(rows, 'list');
@@ -335,13 +392,13 @@
             : q.appr === 'ok' ? `<span class="appr appr-ok" title="อนุมัติโดย ${esc(q.approved_by || '')}">🟢 อนุมัติแล้ว</span>${q.status === 'cancel' ? '' : ` <a class="appr pv-go" href="quote.html?doc=${encodeURIComponent(q.doc_no)}&pv=1" title="เปิดดูเอกสารฉบับล่าสุดที่อนุมัติแล้ว · พิมพ์ได้เลย">👁️ ดู/พิมพ์</a>`}` : '<span class="appr appr-pre" title="ใบที่ออกก่อนขึ้นระบบจริง (ปี 2026) ถือว่าอนุมัติแล้ว">✓ ก่อนขึ้นระบบ</span>'}</div>
           ${q.hide_no || q.rev_count || q.no_vat ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.no_vat ? '<span class="tag" title="ใบนี้ไม่คิด VAT">🌏 ไม่มี VAT</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
         <td class="nowrap">${Doc.dmy(q.doc_date)}</td>
-        <td>${esc(q.customer_name)}${q.tax_id ? `<div class="mut">${esc(q.tax_id)}</div>` : ''}</td>
+        <td>${esc(q.customer_name)}${q.tax_id ? `<div class="mut">${esc(q.tax_id)}</div>` : ''}${isLate(q) && (q.contact || q.tel) ? `<div class="late-tel">📞 ${esc([q.contact, q.tel].filter(Boolean).join(' · '))}</div>` : ''}</td>
         <td class="mut">${esc(q.items_text)}${q.item_count > 1 ? ` <span class="pill" style="background:#eef">${q.item_count} รายการ</span>` : ''}</td>
         <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td>
         <td class="r">${money(q.subtotal)}</td><td class="r">${money(q.total)}</td>
         <td class="nowrap">${canEdit(q)
           ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
-          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${signedBtn(q)}</td>
+          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${signedBtn(q)}${isLate(q) ? `<div><span class="tag late-tag" title="นับจากวันที่ Manager อนุมัติ · ควรโทรตามลูกค้า">⏰ รอมา ${q.wd} วัน</span></div>` : ''}${whyTag(q, canEdit(q))}</td>
         <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
@@ -458,6 +515,8 @@
       if (!r.success) { UI.alert(r.message); return; }
       await load(Number($('f-year').value), true); UI.toast(`แนบเพิ่ม ${files.length} ไฟล์แล้ว ✓`); return;
     }
+    const wy = e.target.closest('[data-why]');
+    if (wy) { const q = all.find(x => x.doc_no === wy.dataset.why); if (q && await saveReason(q, q.status)) draw(); return; }
     const ec = e.target.closest('[data-ec]');
     if (ec) { editOrCopy(ec.dataset.ec, !!ec.dataset.can); return; }
     const b = e.target.closest('[data-sale]');
@@ -471,6 +530,10 @@
     if (!s) return;
     const q = all.find(x => x.doc_no === s.dataset.doc);
     const prev = q.status;
+    if (s.value === 'lost' || s.value === 'cancel') {                 // ไม่ได้งาน/ยกเลิก = ต้องเลือกเหตุผล
+      if (await saveReason(q, s.value)) draw(); else s.value = prev;
+      return;
+    }
     let files = null;
     if (s.value === 'won' && q.appr !== 'pre' && !q.signed_cur) {     // ได้งาน = ต้องแนบใบที่ลูกค้าเซ็น
       files = await UI.attachSigned(Doc.docLabel(q));
@@ -479,9 +542,9 @@
     const r = await Api.call('setStatus', Object.assign({ doc_no: q.doc_no, status: s.value }, !files ? {} : files.length === 1 ? { file: files[0] } : { files }),
       { label: files ? `กำลังอัปโหลดใบที่ลูกค้าเซ็น ${files.length} ไฟล์...` : 'กำลังบันทึกสถานะ...', timeout: files ? 240000 : undefined });
     if (!r.success) { s.value = prev; UI.alert(files && files.length > 1 && r.code === 'NEED_FILE' ? 'แนบหลายไฟล์ยังใช้ไม่ได้ — ผู้ดูแลต้อง Deploy Code.gs v30 ก่อน' : r.message); return; }
-    q.status = s.value; s.className = 'st st-' + s.value;
+    q.status = s.value; s.className = 'st st-' + s.value; q.out_reason = q.out_note = '';
     if (files) { Api.clearCache(); await load(Number($('f-year').value), true); UI.toast(`${Doc.docLabel(q)} → ได้งาน ✓ แนบใบลูกค้าเซ็น ${files.length} ไฟล์`); return; }
-    UI.toast(`${q.doc_no} → ${ST[q.status]}`);
+    applyWd(); UI.toast(`${q.doc_no} → ${ST[q.status]}`);
     draw();
   });
 

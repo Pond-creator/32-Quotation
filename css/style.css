@@ -408,3 +408,17 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .att-btn.old, .sg-old { color: #c62828; border-color: #f3b4b4; background: #fff5f5; }
 .pv-go { background: #1e6fd9; color: #fff !important; border: 1px solid #1e6fd9; text-decoration: none; }
 .pv-go:hover { background: #1658ad; }
+.card.flt.late { background: #fff4f4; border-color: #ef9a9a; }
+.card.flt.late .v { color: #c62828; }
+.late-tag { background: #fdecea; color: #b71c1c; font-weight: 600; margin-top: 4px; }
+.late-tel { font-size: 13px; color: #b71c1c; }
+.why-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+.why { font: inherit; font-size: 14px; text-align: left; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: inherit; cursor: pointer; }
+.why:hover { border-color: #1e6fd9; }
+.why.on { border-color: #1e6fd9; background: #1e6fd9; color: #fff; font-weight: 600; }
+.why-n textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.why-tag { border: 0; font: inherit; font-size: 12px; margin-top: 4px; background: #f1f3f6; color: #4a5568; white-space: normal; text-align: left; }
+button.why-tag { cursor: pointer; } button.why-tag:hover { background: #dfe5ee; }
+.why-miss { margin-top: 4px; color: #b45309; border-color: #ffb74d; background: #fff8ef; }
+.why-rep { padding: 4px 14px 14px; } .bar-mini.bad i { background: #d9534f; } .bar-mini.gray i { background: #8a94a6; }
+@media (max-width: 480px) { .why-list { grid-template-columns: 1fr; } }

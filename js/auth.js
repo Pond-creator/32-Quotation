@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261222x', at: '22/12/2026 15:21' };
+const APP_BUILD = { v: '20261222z', at: '22/12/2026 17:54' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -230,6 +230,34 @@ const UI = {
     });
   },
   // รายการไฟล์ที่ลูกค้าเซ็นของใบ (หลายไฟล์/หลาย rev) · canAdd = มีปุ่มแนบเพิ่ม · คืน true ถ้ากดแนบเพิ่ม
+  // เลือกเหตุผลที่ไม่ได้งาน/ยกเลิก → คืน { reason, note } หรือ null (กดยกเลิก) · list มาจากหลังบ้าน (OUT_WHY)
+  askReason(label, status, list, cur) {
+    cur = cur || {};
+    return new Promise(done => {
+      const lost = status === 'lost';
+      const m = UI.modal(`<h3>${lost ? '📉 ไม่ได้งาน' : '🚫 ยกเลิกใบ'} · ${esc(label)}</h3>
+        <p>${lost ? 'เพราะอะไรถึงไม่ได้งาน?' : 'ยกเลิกเพราะอะไร?'} <span class="mut">(เลือก 1 ข้อ)</span></p>
+        <div class="why-list">${list.map(w => `<button type="button" class="why${w === cur.reason ? ' on' : ''}" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+        <label class="why-n"><span id="why-l">รายละเอียดเพิ่ม (ไม่ใส่ก็ได้)</span><textarea id="why-t" rows="2" maxlength="300" placeholder="${lost ? 'เช่น คู่แข่งเสนอ 120 บาท/ชิ้น เราเสนอ 142' : 'เช่น ใช้ใบเลขที่ ... แทน'}">${esc(cur.note || '')}</textarea></label>
+        <p class="err" id="why-e"></p>
+        <div class="modal-actions"><button class="btn" data-a="x">ไม่เปลี่ยนสถานะ</button><button class="btn btn-primary" data-a="ok">บันทึก</button></div>`, { sticky: true });
+      const $m = s => m.el.querySelector(s);
+      let pick = list.includes(cur.reason) ? cur.reason : '';
+      const show = () => {
+        m.el.querySelectorAll('.why').forEach(b => b.classList.toggle('on', b.dataset.w === pick));
+        $m('#why-l').innerHTML = pick === 'อื่นๆ' ? 'พิมพ์เหตุผล <b style="color:var(--bad)">(ต้องใส่)</b>' : 'รายละเอียดเพิ่ม (ไม่ใส่ก็ได้)';
+        $m('[data-a=ok]').disabled = !pick; $m('#why-e').textContent = '';
+      };
+      show();
+      m.el.querySelectorAll('.why').forEach(b => b.onclick = () => { pick = b.dataset.w; show(); if (pick === 'อื่นๆ') $m('#why-t').focus(); });
+      $m('[data-a=x]').onclick = () => { m.close(); done(null); };
+      $m('[data-a=ok]').onclick = () => {
+        const note = $m('#why-t').value.trim();
+        if (pick === 'อื่นๆ' && note.length < 3) { $m('#why-e').textContent = 'เลือก "อื่นๆ" ช่วยพิมพ์เหตุผลสั้นๆ ด้วยครับ'; $m('#why-t').focus(); return; }
+        m.close(); done({ reason: pick, note });
+      };
+    });
+  },
   // แยก: ไฟล์ของฉบับปัจจุบัน (rev) อยู่บน · ไฟล์ของฉบับเก่าอยู่ท้าย สีแดง (เก็บไว้เป็นหลักฐาน ใช้กับฉบับนี้ไม่ได้)
   signedList(doc, label, list, canAdd, rev) {
     rev = Number(rev) || 0;
