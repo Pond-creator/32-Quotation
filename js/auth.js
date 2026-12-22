@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261222i', at: '22/12/2026 16:30' };
+const APP_BUILD = { v: '20261222j', at: '22/12/2026 18:00' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -169,9 +169,53 @@ const UI = {
         if (!r.success) return UI.alert(r.message);
         m.close();
         UI.toast(a === 'ok' ? `ผูก ${so} แล้ว · ยอดจริง ${Number(r.sale.value).toLocaleString('th-TH')} บาท (ก่อน VAT)` : 'ยกเลิกการผูกแล้ว');
-        done(a === 'ok' ? { so, sale: r.sale } : { so: '' });
+        done(a === 'ok' ? { so, sale: r.sale, status: r.status } : { so: '', status: 'open' });
       });
     });
+  },
+  // ✅ ได้งาน: แนบใบเสนอราคาที่ลูกค้าเซ็นแล้ว (รูป/PDF) → คืน { data, name } หรือ null ถ้ากดยกเลิก
+  attachSigned(label) {
+    return new Promise(done => {
+      const m = UI.modal(`<div class="done-ico">✅</div><h3 class="center">ได้งาน · ${esc(label)}</h3>
+        <p class="center">แนบ<b>ใบเสนอราคาที่ลูกค้าเซ็นแล้ว</b> (ถ่ายรูป หรือไฟล์ PDF)<br><small class="mut">ถือว่าจบงานใบนี้ · ไฟล์เก็บใน Drive ของบริษัทแบบส่วนตัว</small></p>
+        <label class="btn btn-lg att-pick" style="justify-content:center;cursor:pointer">📎 เลือกรูป / PDF<input type="file" id="att-f" accept="image/*,application/pdf" style="display:none"></label>
+        <p class="center" id="att-n"></p><p class="err center" id="att-err"></p>
+        <div class="modal-actions"><button class="btn" data-a="x">ยกเลิก</button><button class="btn btn-primary" data-a="ok" disabled>✅ ยืนยันได้งาน</button></div>`, { cls: 'modal-done', sticky: true });
+      const f = m.el.querySelector('#att-f'), ok = m.el.querySelector('[data-a=ok]');
+      let file = null;
+      f.onchange = async () => {
+        const x = f.files[0]; if (!x) return;
+        m.el.querySelector('#att-err').textContent = '';
+        try {
+          if (x.type === 'application/pdf') {
+            if (x.size > 10 * 1024 * 1024) throw new Error('PDF ใหญ่เกิน 10 MB');
+            file = { name: x.name, data: await new Promise((ok2, no) => { const rd = new FileReader(); rd.onload = () => ok2(rd.result); rd.onerror = no; rd.readAsDataURL(x); }) };
+          } else if (/^image\//.test(x.type)) {
+            const img = await new Promise((ok2, no) => { const i = new Image(); i.onload = () => ok2(i); i.onerror = () => no(new Error('เปิดรูปไม่ได้')); i.src = URL.createObjectURL(x); });
+            const k = Math.min(1, 2200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+            const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(img.src);
+            file = { name: x.name, data: c.toDataURL('image/jpeg', 0.85) };
+          } else throw new Error('ต้องเป็นรูป หรือ PDF');
+          m.el.querySelector('#att-n').innerHTML = `📄 <b>${esc(x.name)}</b>`;
+          ok.disabled = false;
+        } catch (e) { file = null; ok.disabled = true; m.el.querySelector('#att-err').textContent = e.message; }
+      };
+      m.el.querySelector('[data-a=x]').onclick = () => { m.close(); done(null); };
+      ok.onclick = () => { m.close(); done(file); };
+    });
+  },
+  // เปิดไฟล์ใบที่ลูกค้าเซ็น (แท็บใหม่)
+  async openSigned(doc, id) {
+    const w = window.open('', '_blank');
+    const r = await Api.call('getSignedFile', { doc_no: doc, id }, { label: 'กำลังเปิดไฟล์...' });
+    if (!r.success) { if (w) w.close(); return UI.alert(r.message); }
+    const [h, b64] = r.data.split(','), type = (h.match(/data:([^;]+)/) || [])[1] || 'application/octet-stream';
+    const bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], { type }));
+    if (w) w.location.href = url; else location.href = url;
   },
   toast(msg) {
     const t = document.createElement('div');

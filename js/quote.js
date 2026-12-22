@@ -22,6 +22,7 @@
     ? '<span class="appr appr-wait" title="Manager ต้องเซ็นอนุมัติก่อน ถึงพิมพ์ส่งลูกค้าได้">🟠 รอ Manager อนุมัติ</span>'
     : q.appr === 'ok' ? `<span class="appr appr-ok" title="อนุมัติโดย ${esc(q.approved_by || '')} · ${esc(fmtTs(q.approved_at))}">🟢 อนุมัติแล้ว</span>`
     : '<span class="appr appr-pre" title="ใบที่ออกก่อนขึ้นระบบจริง (ปี 2026) ถือว่าอนุมัติแล้ว">✓ อนุมัติก่อนขึ้นระบบจริง</span>';
+  const isDone = () => !!(q && q.original_doc_no) && (q.status === 'won' || q.status === 'lost');   // จบงานแล้ว → แก้ = rev ใหม่
   const isMine = () => !q.original_doc_no || String(q.owner_id) === String(user.id);
 
   const today = () => {
@@ -111,9 +112,10 @@
   // ---------------- วาดหน้า ----------------
   function render() {
     document.getElementById('mode-label').innerHTML = mode === 'view'
-      ? `ดูเอกสาร <b>${esc(q.doc_no)}</b> <small>(ของ ${esc(q.owner_name || '')} · ดูและพิมพ์ได้อย่างเดียว)</small>`
-      : q.original_doc_no ? `แก้ไขเอกสาร <b>${esc(q.original_doc_no)}</b>` : 'ออกใบเสนอราคาใหม่';
-    if (q.original_doc_no) document.getElementById('mode-label').insertAdjacentHTML('beforeend', ' ' + apprTag());
+      ? `ดูเอกสาร <b>${esc(Doc.docLabel(q))}</b> <small>(ของ ${esc(q.owner_name || '')} · ดูและพิมพ์ได้อย่างเดียว)</small>`
+      : q.original_doc_no ? `แก้ไขเอกสาร <b>${esc(q.original_doc_no + Doc.revTxt(q))}</b>` : 'ออกใบเสนอราคาใหม่';
+    if (q.original_doc_no) document.getElementById('mode-label').insertAdjacentHTML('beforeend', ' ' + apprTag()
+      + (mode === 'edit' && isDone() ? ` <span class="appr appr-done" title="ลูกค้าเซ็น/ปิดงานแล้ว · ถ้าแก้ไขแล้วบันทึก = ออกเป็น rev ใหม่ และต้องรอ Manager อนุมัติอีกครั้ง">🔒 ${q.status === 'won' ? 'ได้งานแล้ว' : 'ไม่ได้งาน'} · แก้ไข = ออก rev.${String((Number(q.rev_no) || 0) + 1).padStart(2, '0')}</span>` : ''));
     document.querySelector('.legend').style.display = mode === 'edit' ? '' : 'none';
     paper.innerHTML = Doc.render(q, q.template, mode === 'edit' ? 'edit' : 'print');
     renderBar();
@@ -167,7 +169,10 @@
     if (bso) bso.onclick = async () => {
       if (printLocked()) { UI.alert('ใบนี้ยังรอ Manager อนุมัติ — ใส่เลข SO ได้หลังอนุมัติ'); return; }
       const r = await UI.linkSO(q.original_doc_no, q.so_ref, q.sale_code);
-      if (r) { q.so_ref = r.so; q.status = r.so ? 'won' : 'open'; renderBar(); }
+      if (r) {
+        q.so_ref = r.so; q.status = r.status || (r.so ? 'won' : 'open'); render();
+        if (r.so && q.status !== 'won') UI.alert('ผูกเลข SO แล้ว ✓\nเมื่อลูกค้าเซ็นแล้ว ไปที่หน้ารายการ → เปลี่ยนสถานะเป็น "ได้งาน" แล้วแนบใบที่ลูกค้าเซ็น');
+      }
     };
     bar.querySelector('#b-pv').onclick = openPreview;
     const ba = bar.querySelector('#b-appr'); if (ba) ba.onclick = openApprove;
@@ -442,7 +447,7 @@
           <input type="checkbox" id="t-sign"${q.sign_on ? ' checked' : ''}> ✍️ ใส่ลายเซ็น</label>` : ''}
         ${isMine() && !Auth.ro(user) ? `<button class="btn btn-sm" id="t-signset">${mySign ? '✍️ ลายเซ็นของฉัน' : '✍️ ตั้งลายเซ็น'}</button>` : ''}`
         : (q.template.hide_docno ? '<span class="tag">🏛️ ไม่พิมพ์เลขที่/วันที่</span> ' : '') + (noVat() ? '<span class="tag">🌏 ไม่คิด VAT</span>' : '')}
-      ${q.rev_count ? `<button class="btn btn-sm" id="t-revs">🕘 แก้ไขมาแล้ว ${q.rev_count} ครั้ง</button>` : ''}`;
+      ${q.rev_count || (q.signed || []).length ? `<button class="btn btn-sm" id="t-revs" title="ดูทุกฉบับ: ดราฟต์ · rev · ไฟล์ที่ลูกค้าเซ็น">🕘 ประวัติ${q.rev_count ? ` · แก้ ${q.rev_count} ครั้ง` : ''}${q.rev_no ? ` · rev.${String(q.rev_no).padStart(2, '0')}` : ''}${(q.signed || []).length ? ` · 📎 ${q.signed.length}` : ''}</button>` : ''}`;
     const nv = el.querySelector('#t-novat');
     if (nv) nv.onchange = () => setNoVat(nv.checked);
     const h = el.querySelector('#t-hide');
@@ -532,12 +537,19 @@
       if (a.subtotal !== b.subtotal) out.push(`ยอดก่อน VAT: ${m(a.subtotal)} → <b>${m(b.subtotal)}</b>`);
       return out.length ? out.join('<br>') : '<span class="mut">ไม่มีความต่างที่สำคัญ</span>';
     };
-    UI.modal(`<h3>🕘 ประวัติการแก้ไข ${esc(q.original_doc_no || q.doc_no)}</h3>
+    const rv = n => n ? 'rev.' + String(n).padStart(2, '0') : 'ฉบับแรก';
+    const KIND = { draft: '<span class="tag">📝 ดราฟต์</span>', edit: '<span class="tag">✏️ แก้ไข</span>', rev: '<span class="tag tag-rev">🔁 ออก rev ใหม่</span>' };
+    const drafts = L.filter(v => v.kind === 'draft').length, signed = r.signed || [];
+    const doc0 = q.original_doc_no || q.doc_no;
+    const m0 = UI.modal(`<h3>🕘 ประวัติ ${esc(doc0)}</h3>
+      <p class="mut">แก้ไขทั้งหมด ${L.length - 1} ครั้ง · 📝 ดราฟต์ (แก้ก่อน Manager อนุมัติ) ${drafts} ครั้ง · 🔁 rev ${Number(q.rev_no) || 0} ครั้ง</p>
+      ${signed.length ? `<div class="sec-s"><b>📎 ใบที่ลูกค้าเซ็น</b>${signed.map(f => `<div class="sg-row"><button class="btn btn-sm" data-sg="${esc(f.id)}">📎 ${esc(rv(f.rev))} · ${esc(f.name || (f.type === 'application/pdf' ? 'PDF' : 'รูป'))}</button> <span class="mut">${esc(Doc.stamp(f.at))} · ${esc(f.by || '')}</span></div>`).join('')}</div>` : ''}
       <div class="revs">${L.map((v, i) => `<div class="rev${v.current ? ' cur' : ''}">
-        <div><b>${v.current ? 'ฉบับปัจจุบัน' : 'ฉบับที่ ' + v.rev}</b> <span class="mut">· ${esc(String(v.edited_at || '').slice(0, 16))} ${esc(v.edited_by || '')}</span>
+        <div><b>${v.current ? 'ฉบับปัจจุบัน' : 'ฉบับที่ ' + v.rev}</b> <span class="tag">${rv(v.rev_no)}</span> ${i > 0 ? KIND[L[i - 1].kind] || '' : ''} <span class="mut">· ${esc(String(v.edited_at || '').slice(0, 16))} ${esc(v.edited_by || '')}</span>
           <span style="float:right">${m(v.subtotal)} บาท</span></div>
         <div class="rev-d">${i === 0 ? `<span class="mut">ฉบับแรก · ${v.items.length} รายการ</span>` : diff(L[i - 1], v)}</div></div>`).join('')}</div>
       <div class="modal-actions"><button class="btn btn-primary" onclick="this.closest('.modal-back').remove()">ปิด</button></div>`, { cls: 'wide' });
+    m0.el.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => UI.openSigned(doc0, b.dataset.sg));
   }
 
   function refreshTotals() {
@@ -910,6 +922,11 @@
     q.industry = String(q.industry || '').replace(/\s+/g, ' ').trim();
     if (!q.industry) { await UI.alert('กรุณาเลือกประเภทธุรกิจของลูกค้า\n(ช่องใต้วันที่ · ไม่พิมพ์ลงใบ ใช้เก็บสถิติ)'); focusK('industry'); return false; }
     await matchIndustry();
+    const wasRev = Number(q.rev_no) || 0, wasDone = isDone(), oldTotal = Number(q.total) || 0;
+    if (wasDone) {
+      const nx = 'rev.' + String(wasRev + 1).padStart(2, '0');
+      if (!(await UI.confirm(`ใบนี้${q.status === 'won' ? 'ได้งาน (ลูกค้าเซ็น) ' : 'ไม่ได้งาน '}แล้ว\nบันทึกการแก้ไข = ออกเป็น ${q.doc_no} (${nx})\n• สถานะกลับเป็น "รอผล" และต้องรอ Manager อนุมัติใหม่\n• ยอดเปลี่ยน = ต้องใส่เลข SO ใหม่\n• ใบเดิมและไฟล์ที่ลูกค้าเซ็นยังเก็บไว้ในประวัติ`, `บันทึกเป็น ${nx}`))) return false;
+    }
 
     const payload = clone(q);
     payload.items = items.map(it => Object.assign({}, it, it.image_id ? { image_data: undefined } : {}, it.image2_id ? { image2_data: undefined } : {}));
@@ -927,6 +944,7 @@
     history.replaceState(null, '', 'quote.html?doc=' + encodeURIComponent(q.doc_no));
     render();
     if (r.notice) await UI.alert(r.notice, 'เลขเอกสารเปลี่ยน');
+    if ((Number(q.rev_no) || 0) > wasRev) await UI.alert(`ออกเป็น ${Doc.docLabel(q)} แล้ว\nสถานะกลับเป็น "รอผล" · รอ Manager อนุมัติใหม่${wasDone && q.so_ref ? '\nยอดเท่าเดิม → เลข SO ' + q.so_ref + ' ติดมาด้วย' : wasDone && oldTotal !== Number(q.total) ? '\nยอดเปลี่ยน → ใส่เลข SO ใหม่หลังลูกค้าสั่ง' : ''}`, '🔁 ออก rev ใหม่');
     if (!quiet) doneDialog();
     return true;
   }
@@ -997,7 +1015,7 @@
     const area = document.getElementById('print-area');
     area.innerHTML = Doc.render(doc, doc.template, 'print');
     const hide = doc.template && doc.template.hide_docno;   // 🏛️ ไม่พิมพ์เลขที่ → ไม่ใส่เลขที่มุมกระดาษ/ชื่อไฟล์ด้วย
-    Doc.pageFooter(hide ? '' : doc.doc_no);
+    Doc.pageFooter(hide ? '' : Doc.docLabel(doc));
     await document.fonts.ready;
     await Promise.all([...area.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
     if (doc.template && doc.template.fit1) {                // 📄 บีบให้อยู่หน้าเดียว
@@ -1006,7 +1024,7 @@
       Doc.fitOne(area.querySelector('.doc'), PH);
     }
     const oldTitle = document.title;
-    document.title = (hide ? `ใบเสนอราคา ${doc.customer_name}` : `${doc.doc_no} ${doc.customer_name}`).replace(/[\\/:*?"<>|]/g, ' ');   // = ชื่อไฟล์ตอนบันทึก PDF
+    document.title = (hide ? `ใบเสนอราคา ${doc.customer_name}` : `${Doc.docLabel(doc)} ${doc.customer_name}`).replace(/[\\/:*?"<>|]/g, ' ');   // = ชื่อไฟล์ตอนบันทึก PDF
     const done = () => { document.title = oldTitle; area.innerHTML = ''; window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     window.print();

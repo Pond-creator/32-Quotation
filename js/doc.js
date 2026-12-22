@@ -156,7 +156,7 @@ const Doc = (() => {
       </div>
       <table class="info"><colgroup><col style="width:20%"><col style="width:31%"><col style="width:5%"><col style="width:21%"><col style="width:23%"></colgroup><tbody>
         <tr><th>CUSTOMER NAME/ชื่อลูกค้า</th><td colspan="2">${field(mode, q, 'customer_name', { list: 'dl-customers', ph: 'ชื่อบริษัทลูกค้า' })}</td>
-            <th>Doc No./เลขที่เอกสาร</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}<small id="docno-hint"></small></div>` : hideNo ? ': ' : field(mode, q, 'doc_no', { prefix: ': ' })}</td></tr>
+            <th>Doc No./เลขที่เอกสาร</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}${revTxt(q) ? `<b class="rev-tag">${revTxt(q).trim()}</b>` : ''}<small id="docno-hint"></small></div>` : hideNo ? ': ' : field(mode, q, 'doc_no', { prefix: ': ', show: v => v + revTxt(q) })}</td></tr>
         <tr><th>ADDRESS/ ที่อยู่</th><td colspan="2" class="addr">${field(mode, q, 'address', { area: true, rows: 2, cls: 'pre' })}</td>
             <th>DATE/วันที่</th><td>${hideNo ? ': ' : field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
         <tr><th>TAX ID/เลขประจำตัวผู้เสียภาษี</th><td colspan="2">${field(mode, q, 'tax_id', { ph: '13 หลัก' })}</td>${mode === 'edit'
@@ -196,12 +196,12 @@ const Doc = (() => {
         </div>
         <div class="s-col s-mid">
           <div class="s-top">${esc(tpl.sign_company)}</div>
-          ${q.sign_on && q.sign_data ? `<img class="s-sign" src="${q.sign_data}" alt="">` : ''}
+          ${q.sign_on && q.sign_data ? `<img class="s-sign" src="${q.sign_data}" alt="">${stamp(q.saved_at) ? `<div class="s-ts">${stamp(q.saved_at)}</div>` : ''}` : ''}
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>
         <div class="s-col s-appr">
           <div class="s-top">Approved By :</div>
-          ${q.appr === 'ok' && q.appr_sign_data ? `<img class="s-sign" src="${q.appr_sign_data}" alt="">` : ''}
+          ${q.appr === 'ok' && q.appr_sign_data ? `<img class="s-sign" src="${q.appr_sign_data}" alt="">${stamp(q.approved_at) ? `<div class="s-ts">${stamp(q.approved_at)}</div>` : ''}` : ''}
           <div class="s-name">${esc(tpl.sign_manager)}</div>
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>
@@ -229,6 +229,17 @@ const Doc = (() => {
   }
 
   // ใส่เลขเอกสารที่มุมล่างซ้ายทุกหน้าตอนพิมพ์
+  // เลขที่ + rev (ใบที่จบแล้วถูกแก้) เช่น QTTR20260009 (rev.01)
+  const revTxt = q => Number(q && q.rev_no) > 0 ? ` (rev.${String(q.rev_no).padStart(2, '0')})` : '';
+  const docLabel = q => String(q.doc_no || '') + revTxt(q);
+  // วันเวลาประทับใต้ลายเซ็น: 22/12/2026 16.30 น.
+  function stamp(v) {
+    const d = new Date(String(v || '').replace(' ', 'T'));
+    if (!v || isNaN(d)) return '';
+    const p2 = n => String(n).padStart(2, '0');
+    return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}.${p2(d.getMinutes())} น.`;
+  }
+
   function pageFooter(docNo) {
     let st = document.getElementById('page-doc-style');
     if (!st) { st = document.createElement('style'); st.id = 'page-doc-style'; document.head.appendChild(st); }
@@ -236,5 +247,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, fitOne, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
+  return { render, itemRow, pageFooter, fitOne, docLabel, revTxt, stamp, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
 })();

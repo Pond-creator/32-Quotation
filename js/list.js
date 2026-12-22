@@ -132,11 +132,14 @@
     const decided = won.length + lost.length;
     const custs = new Set(rows.map(q => (q.tax_id || q.customer_name).trim()));
     const waitN = all.filter(q => q.appr === 'wait' && q.status !== 'cancel').length;
+    const okN = rows.filter(q => q.appr === 'ok').length, preN = rows.filter(q => q.appr === 'pre').length;
+    const revN = rows.reduce((t, q) => t + (Number(q.rev_no) || 0), 0), draftN = rows.reduce((t, q) => t + (Number(q.draft_count) || 0), 0);
     $('cards').innerHTML = `
-      <div class="card"><div class="k">ใบเสนอราคา</div><div class="v">${rows.length.toLocaleString()} ใบ</div><div class="s">${custs.size} ลูกค้า</div></div>
+      <div class="card" title="ใบที่แก้หลังจบงาน (rev) นับเป็นฉบับเพิ่ม"><div class="k">ใบเสนอราคา</div><div class="v">${rows.length.toLocaleString()} ใบ</div><div class="s">รวม rev ${(rows.length + revN).toLocaleString()} ฉบับ · ${custs.size} ลูกค้า</div></div>
+      <div class="card" title="จำนวนครั้งที่เซลล์แก้ไขใบระหว่างรอ Manager อนุมัติ"><div class="k">📝 ดราฟต์</div><div class="v">${draftN.toLocaleString()} ครั้ง</div><div class="s">แก้ก่อน Manager อนุมัติ</div></div>
       <div class="card"><div class="k">มูลค่าที่เสนอ (ก่อน VAT)</div><div class="v">${money0(sum(rows, 'subtotal'))}</div><div class="s">รวม VAT ${money0(sum(rows, 'total'))} บาท</div></div>
       <div class="card"><div class="k">ได้งาน</div><div class="v" style="color:var(--ok)">${money0(sum(won, 'subtotal'))}</div><div class="s">${won.length} ใบ (ก่อน VAT)</div></div>
-      ${waitN ? `<div class="card appr-card" id="c-appr" title="กดเพื่อดูเฉพาะใบที่รอ Manager อนุมัติ"><div class="k">🟠 รอ Manager อนุมัติ</div><div class="v">${waitN} ใบ</div><div class="s">${Auth.approver(user) ? 'กดดู แล้วเปิดใบเพื่อเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้'}</div></div>` : ''}
+      <div class="card${waitN ? ' appr-card' : ''}" id="c-appr" title="กดเพื่อดูเฉพาะใบที่รอ Manager อนุมัติ"><div class="k">🟠 รออนุมัติ · 🟢 อนุมัติแล้ว</div><div class="v">${waitN} <small class="mut">/</small> <span style="color:var(--ok)">${okN}</span></div><div class="s">${waitN ? (Auth.approver(user) ? 'กดดูใบที่รอ แล้วเปิดเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้') : 'ไม่มีใบค้างอนุมัติ'}${preN ? ` · ก่อนขึ้นระบบ ${preN}` : ''}</div></div>
       <div class="card"><div class="k">อัตราได้งาน</div><div class="v">${decided ? Math.round(won.length * 100 / decided) + '%' : '-'}</div><div class="s">จากที่ทราบผลแล้ว ${decided} ใบ · รอผล ${rows.filter(q => q.status === 'open').length}</div></div>`;
 
     const ca = $('c-appr'); if (ca) ca.onclick = () => { $('f-status').value = 'appr'; $('f-month').value = ''; setTab('list'); };
@@ -294,7 +297,7 @@
         <th>รายการ</th>${th('list', 'owner_name', 'เซลล์')}${th('list', 'subtotal', 'ก่อน VAT', 'r')}${th('list', 'total', 'รวม VAT', 'r')}
         ${th('list', 'status', '🔥 สถานะ <small>(สำคัญ)</small>', 'st-hot').replace('<th ', `<th data-tip="สำคัญมาก! อัปเดตสถานะทุกใบให้ตรงความจริง (ได้งาน / ไม่ได้งาน / ยกเลิก) เพราะใช้วัดผลสิ่งที่เสนอไป ให้ตรงกับ SO จริง" `)}<th></th></tr></thead><tbody>
       ${rows.map(q => `<tr>
-        <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a>
+        <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a>${q.rev_no ? ` <span class="tag tag-rev" title="แก้หลังจบงาน (ลูกค้าเซ็น/ไม่ได้งานแล้ว) มา ${q.rev_no} ครั้ง">rev.${String(q.rev_no).padStart(2, '0')}</span>` : ''}
           <div>${q.appr === 'wait' ? '<span class="appr appr-wait" title="Manager ต้องเซ็นอนุมัติก่อน ถึงพิมพ์ส่งลูกค้าได้">🟠 รอ Manager อนุมัติ</span>'
             : q.appr === 'ok' ? `<span class="appr appr-ok" title="อนุมัติโดย ${esc(q.approved_by || '')}">🟢 อนุมัติแล้ว</span>` : '<span class="appr appr-pre" title="ใบที่ออกก่อนขึ้นระบบจริง (ปี 2026) ถือว่าอนุมัติแล้ว">✓ ก่อนขึ้นระบบ</span>'}</div>
           ${q.hide_no || q.rev_count || q.no_vat ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.no_vat ? '<span class="tag" title="ใบนี้ไม่คิด VAT">🌏 ไม่มี VAT</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
@@ -303,9 +306,9 @@
         <td class="mut">${esc(q.items_text)}${q.item_count > 1 ? ` <span class="pill" style="background:#eef">${q.item_count} รายการ</span>` : ''}</td>
         <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td>
         <td class="r">${money(q.subtotal)}</td><td class="r">${money(q.total)}</td>
-        <td>${canEdit(q)
+        <td class="nowrap">${canEdit(q)
           ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
-          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}</td>
+          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${q.signed && q.signed.length ? ` <button class="btn btn-sm att-btn" data-signed="${esc(q.doc_no)}" title="ดูใบที่ลูกค้าเซ็น${q.signed.length > 1 ? ` (ล่าสุด จาก ${q.signed.length} ไฟล์ · ดูทั้งหมดที่ประวัติในใบ)` : ''}">📎 ใบลูกค้าเซ็น</button>` : ''}</td>
         <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
@@ -411,6 +414,8 @@
     }
     const v = e.target.closest('[data-vat]');
     if (v) { sessionStorage.setItem('qt_vat', v.dataset.vat); draw(); return; }
+    const sg = e.target.closest('[data-signed]');
+    if (sg) { const q = all.find(x => x.doc_no === sg.dataset.signed); const f = q && q.signed[q.signed.length - 1]; if (f) UI.openSigned(q.doc_no, f.id); return; }
     const ec = e.target.closest('[data-ec]');
     if (ec) { editOrCopy(ec.dataset.ec, !!ec.dataset.can); return; }
     const b = e.target.closest('[data-sale]');
@@ -424,9 +429,15 @@
     if (!s) return;
     const q = all.find(x => x.doc_no === s.dataset.doc);
     const prev = q.status;
-    const r = await Api.call('setStatus', { doc_no: q.doc_no, status: s.value }, { label: 'กำลังบันทึกสถานะ...' });
+    let file = null;
+    if (s.value === 'won' && q.appr !== 'pre' && !q.signed_cur) {     // ได้งาน = ต้องแนบใบที่ลูกค้าเซ็น
+      file = await UI.attachSigned(Doc.docLabel(q));
+      if (!file) { s.value = prev; return; }
+    }
+    const r = await Api.call('setStatus', { doc_no: q.doc_no, status: s.value, file }, { label: file ? 'กำลังอัปโหลดใบที่ลูกค้าเซ็น...' : 'กำลังบันทึกสถานะ...' });
     if (!r.success) { s.value = prev; UI.alert(r.message); return; }
     q.status = s.value; s.className = 'st st-' + s.value;
+    if (file) { Api.clearCache(); await load(Number($('f-year').value), true); UI.toast(`${Doc.docLabel(q)} → ได้งาน ✓ แนบใบลูกค้าเซ็นแล้ว`); return; }
     UI.toast(`${q.doc_no} → ${ST[q.status]}`);
     draw();
   });

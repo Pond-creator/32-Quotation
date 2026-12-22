@@ -369,6 +369,11 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .sig-use, .appr-ok-chk { display: flex !important; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
 .sig-use input, .appr-ok-chk input { width: auto !important; margin: 0 !important; flex: none; transform: scale(1.25); }
 .appr-ok-chk { padding: 8px 10px; background: #e8f5e9; border: 1px solid #81c784; border-radius: 8px; }
+.appr-done { background: #fdecea; color: #b71c1c; border: 1px solid #ef9a9a; }
+.tag.tag-rev { background: #fdecea; color: #b71c1c; font-weight: 600; }
+.att-btn { padding: 1px 6px; vertical-align: middle; }
+.sec-s { margin: 6px 0 10px; padding: 8px 10px; background: #f4fbf5; border: 1px solid #c8e6c9; border-radius: 8px; }
+.sg-row { margin-top: 6px; }
 .btn[disabled] { opacity: .55; cursor: not-allowed; }
 .card.appr-card { cursor: pointer; border: 2px solid #ffb74d; background: #fff8ef; }
 .card.appr-card .v { color: #e65100; }

@@ -93,6 +93,9 @@
 .signs .s-sign + .s-bot, .signs .s-sign + .s-name { margin-top: 2px; }
 /* ✍️ ช่อง Manager: Manager กดเพื่อเซ็นอนุมัติ · เซลล์เห็นสถานะรออนุมัติ (ไม่พิมพ์ลงกระดาษ) */
 .s-appr { position: relative; }
+.signs .s-ts { font-size: 6.5pt; color: #666; line-height: 1.1; margin-top: 1px; }
+.signs .s-ts + .s-bot, .signs .s-ts + .s-name { margin-top: 1px; }
+.docno-wrap .rev-tag { display: inline-block; margin-left: 4px; font-size: 9pt; color: #c62828; white-space: nowrap; }
 .s-appr.can-appr { cursor: pointer; border-radius: 6px; outline: 2px dashed #1e6fd9; outline-offset: 2px; }
 .s-appr.can-appr:hover { background: #eef5ff; }
 .s-appr .appr-hint { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); white-space: nowrap; font-size: 9.5pt; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
