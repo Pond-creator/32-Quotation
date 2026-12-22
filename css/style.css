@@ -354,7 +354,7 @@ body.pv-open { overflow: hidden; }
 .pv-paper .pv-gap td { border: 0 !important; background: transparent; }
 .pv-break { position: absolute; left: -10mm; right: -10mm; height: 0; border-top: 2px dashed #e53935; pointer-events: none; }
 .pv-break span { position: absolute; right: 0; top: -11px; background: #e53935; color: #fff; font-size: 11px; padding: 1px 8px; border-radius: 10px; }
-@media print { .pv-back { display: none !important; } }
+@media print { .pv-back { display: none !important; } body.pv-open { overflow: visible !important; } }
 
 /* หัวคอลัมน์สถานะ (สำคัญ) ในหน้ารายการ */
 table.grid th.st-hot { background: #e53935; color: #fff; font-weight: 700; animation: st-glow 1.6s ease-in-out infinite; }
@@ -406,3 +406,5 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .att-row.old { background: #fff5f5; border-color: #f3b4b4; color: #b71c1c; }
 .att-row.old:hover { background: #ffecec; border-color: #c62828; }
 .att-btn.old, .sg-old { color: #c62828; border-color: #f3b4b4; background: #fff5f5; }
+.pv-go { background: #1e6fd9; color: #fff !important; border: 1px solid #1e6fd9; text-decoration: none; }
+.pv-go:hover { background: #1658ad; }

@@ -46,6 +46,7 @@
 
   // ---------------- เริ่มต้น ----------------
   const docParam = params.get('doc'), copyParam = params.get('copy');
+  let pvOnly = params.get('pv') === '1' && !!docParam;      // มาจากปุ่ม 👁️ ดู/พิมพ์ ในหน้ารายการ → เปิดตัวอย่างเลย แบบดูอย่างเดียว (กันเผลอแก้ใบที่อนุมัติแล้ว)
   if (docParam || copyParam) {
     const r = await Api.call('getQuote', { doc_no: docParam || copyParam }, { label: 'กำลังเปิดเอกสาร...' });
     if (!r.success) { await UI.alert(r.message); location.href = 'list.html'; return; }
@@ -66,7 +67,7 @@
       q = r.quote;
       q.original_doc_no = q.doc_no;
       q.auto_no = false;
-      mode = (q.can_edit && !Auth.ro(user)) ? 'edit' : 'view';
+      mode = (q.can_edit && !Auth.ro(user) && !pvOnly) ? 'edit' : 'view';
     }
   } else {
     if (Auth.ro(user)) { location.href = 'list.html'; return; }
@@ -78,6 +79,7 @@
   }
 
   render();
+  if (pvOnly) openPreview();
   if (mode === 'edit' && !Auth.ro(user)) {     // ข้อมูลผู้ใช้ล่าสุด (เบอร์โทร/บรรทัดผู้นำเสนอที่แอดมินเพิ่งแก้) → ใบใหม่ที่ยังไม่ได้แตะบรรทัดนี้ อัปเดตให้
     Api.call('me', {}, { silent: true }).then(r => {
       if (!r.success || !r.user) return;
@@ -278,7 +280,7 @@
         <button class="btn btn-sm" id="pv-std" title="เอาบรรทัดเงื่อนไขที่ลบไปกลับมา (ตามฟอร์มมาตรฐาน)">↺ คืนบรรทัดเงื่อนไข</button>` : ''}
         <label class="chk pv-fit" title="ย่อทั้งใบให้พอดีกระดาษ A4 หน้าเดียว (ตัวหนังสือ/รูปจะเล็กลงตามสัดส่วน) · ตอนพิมพ์ใช้ตามนี้"><input type="checkbox" id="pv-fit"${q.template.fit1 ? ' checked' : ''}> 📄 บีบให้อยู่หน้าเดียว (A4)</label>
         <span class="sp"></span>
-        <button class="btn" data-x>${ed ? '✏️ กลับไปแก้' : '✕ ปิด'}</button>
+        <button class="btn" data-x>${ed ? '✏️ กลับไปแก้' : pvOnly ? '← กลับหน้ารายการ' : '✕ ปิด'}</button>
         <button class="btn btn-primary" data-print${!dirty && printLocked() ? ' disabled title="ใบนี้รอ Manager เซ็นอนุมัติก่อน ถึงพิมพ์ได้"' : ''}>${!dirty && printLocked() ? '🔒 รอ Manager อนุมัติ' : '🖨️ พิมพ์'}</button></div>
       ${ed ? '<p class="pv-hint">ชี้ที่บรรทัดเงื่อนไขแล้วกด <b class="pv-x">✕</b> = ลบบรรทัดนั้นออกจากใบนี้ · เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>' : '<p class="pv-hint">เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>'}
       <div class="pv-scroll"><div class="pv-paper print-like" id="pv-paper"></div></div>`;
@@ -299,8 +301,11 @@
       ov.querySelector('.pv-scroll').scrollTop = y;
     };
     const changed = () => { touch(); render(); draw(); };
-    ov.querySelector('[data-x]').onclick = close;
-    ov.querySelector('[data-print]').onclick = () => { close(); ed ? savePrint() : (printLocked() ? null : printDoc(q)); };
+    ov.querySelector('[data-x]').onclick = () => {
+      if (!pvOnly) return close();
+      if (/\/list\.html/.test(document.referrer) && history.length > 1) history.back(); else location.href = 'list.html';   // กลับไปที่เดิม ตัวกรองไม่หาย
+    };
+    ov.querySelector('[data-print]').onclick = () => { if (!pvOnly) close(); ed ? savePrint() : (printLocked() ? null : printDoc(q)); };   // มาจากหน้ารายการ: พิมพ์แล้วตัวอย่างยังอยู่ กดกลับได้เลย
     ov.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
       q.template.sign_gap = Math.max(-3, Math.min(90, Doc.num(q.template.sign_gap) + Number(b.dataset.g)));
       changed();
