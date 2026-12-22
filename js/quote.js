@@ -163,6 +163,7 @@
         ${ed ? `<span class="pv-grp">ลายเซ็น <button class="btn btn-sm" data-g="-3" title="ขยับลายเซ็นขึ้น">▲ ขึ้น</button><button class="btn btn-sm" data-g="3" title="ขยับลายเซ็นลง">▼ ลง</button></span>
         <label class="chk"><input type="checkbox" id="pv-compact"${q.template.compact ? ' checked' : ''}> บีบบรรทัดให้ชิด</label>
         <button class="btn btn-sm" id="pv-std" title="เอาบรรทัดเงื่อนไขที่ลบไปกลับมา (ตามฟอร์มมาตรฐาน)">↺ คืนบรรทัดเงื่อนไข</button>` : ''}
+        <label class="chk pv-fit" title="ย่อทั้งใบให้พอดีกระดาษ A4 หน้าเดียว (ตัวหนังสือ/รูปจะเล็กลงตามสัดส่วน) · ตอนพิมพ์ใช้ตามนี้"><input type="checkbox" id="pv-fit"${q.template.fit1 ? ' checked' : ''}> 📄 บีบให้อยู่หน้าเดียว (A4)</label>
         <span class="sp"></span>
         <button class="btn" data-x>${ed ? '✏️ กลับไปแก้' : '✕ ปิด'}</button>
         <button class="btn btn-primary" data-print>🖨️ พิมพ์</button></div>
@@ -191,6 +192,8 @@
       q.template.sign_gap = Math.max(-3, Math.min(90, Doc.num(q.template.sign_gap) + Number(b.dataset.g)));
       changed();
     });
+    const ft = ov.querySelector('#pv-fit');
+    ft.onchange = () => { q.template.fit1 = ft.checked; if (ed) changed(); else draw(); };
     const cp = ov.querySelector('#pv-compact');
     if (cp) cp.onchange = () => { q.template.compact = cp.checked; changed(); };
     const st = ov.querySelector('#pv-std');
@@ -208,6 +211,7 @@
     const doc = box.querySelector('.doc');
     const t = document.createElement('div'); t.style.height = '100mm'; box.appendChild(t);
     const PH = t.getBoundingClientRect().height / 100 * 275; t.remove();
+    const s = q.template.fit1 ? Doc.fitOne(doc, PH) : 1;
     const units = [];
     [...doc.children].forEach(ch => {
       if (ch.matches('table.items, table.info')) ch.querySelectorAll('tbody tr').forEach(tr => units.push({ el: tr, tr: true, head: ch.matches('.items') ? ch.querySelector('thead').getBoundingClientRect().height : 0 }));
@@ -237,7 +241,7 @@
     }
     box.style.minHeight = (pages * PH) + 'px';
     const pg = document.getElementById('pv-pages');
-    if (pg) pg.innerHTML = `ทั้งหมด <b>${pages}</b> หน้า`;
+    if (pg) pg.innerHTML = `ทั้งหมด <b>${pages}</b> หน้า${s < 1 ? ` <span class="${s < 0.7 ? 'pv-small' : ''}">(ย่อเหลือ ${Math.round(s * 100)}%${s < 0.7 ? ' · ตัวหนังสือจะเล็ก' : ''})</span>` : ''}`;
   }
 
   // ---------------- ลายเซ็นของฉัน: เซ็นบนจอ (เมาส์/นิ้ว) หรืออัปโหลดรูป · ตั้งครั้งเดียวใช้ทุกใบ ----------------
@@ -885,6 +889,11 @@
     Doc.pageFooter(hide ? '' : doc.doc_no);
     await document.fonts.ready;
     await Promise.all([...area.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
+    if (doc.template && doc.template.fit1) {                // 📄 บีบให้อยู่หน้าเดียว
+      const t = document.createElement('div'); t.style.height = '100mm'; area.appendChild(t);
+      const PH = t.getBoundingClientRect().height / 100 * 275 - 2; t.remove();
+      Doc.fitOne(area.querySelector('.doc'), PH);
+    }
     const oldTitle = document.title;
     document.title = (hide ? `ใบเสนอราคา ${doc.customer_name}` : `${doc.doc_no} ${doc.customer_name}`).replace(/[\\/:*?"<>|]/g, ' ');   // = ชื่อไฟล์ตอนบันทึก PDF
     const done = () => { document.title = oldTitle; area.innerHTML = ''; window.removeEventListener('afterprint', done); };

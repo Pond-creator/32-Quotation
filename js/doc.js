@@ -209,6 +209,24 @@ const Doc = (() => {
     </div>`;
   }
 
+  // 📄 บีบให้อยู่หน้าเดียว (template.fit1): ย่อทั้งใบด้วย CSS zoom ให้สูงไม่เกิน 1 หน้า A4 (PH px)
+  // ขยายความกว้างก่อนย่อ (W/s) ให้ใบที่ย่อแล้วกว้างเต็มกระดาษเท่าเดิม · คืนค่าอัตราย่อ (1 = ไม่ต้องย่อ)
+  function fitOne(doc, PH) {
+    doc.style.zoom = ''; doc.style.width = '';
+    const W = doc.getBoundingClientRect().width;
+    let H = doc.getBoundingClientRect().height;
+    if (H <= PH) return 1;
+    let s = PH / H;
+    for (let i = 0; i < 8; i++) {
+      doc.style.width = (W / s) + 'px';
+      H = doc.getBoundingClientRect().height;
+      if (H * s <= PH || s <= 0.3) break;
+      s = Math.max(0.3, PH / H * 0.995);
+    }
+    doc.style.zoom = s;
+    return s;
+  }
+
   // ใส่เลขเอกสารที่มุมล่างซ้ายทุกหน้าตอนพิมพ์
   function pageFooter(docNo) {
     let st = document.getElementById('page-doc-style');
@@ -217,5 +235,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
+  return { render, itemRow, pageFooter, fitOne, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
 })();
