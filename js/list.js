@@ -507,5 +507,38 @@
     await loadReal();
   }
 
+  // ---------- รีเฟรชเอง (เฉพาะหน้ารายการ · หน้ากรอกใบไม่ถูกแตะ) ----------
+  // Manager/ผู้ดูแล: ทุก 2 นาที + ตอนสลับกลับมาหน้านี้ · วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน
+  // เซลล์: เช็กเฉพาะตอนมีใบรออนุมัติค้าง (ทุก 3 นาที) · วาดใหม่เฉพาะเมื่อมีใบที่เพิ่งได้รับอนุมัติ · ไม่มีใบค้าง = ไม่เช็กเลย
+  // หยุดเมื่อ: ไม่ได้เปิดหน้านี้อยู่ · ไม่มีการขยับเกิน 30 นาที (ไม่กินโควต้า + เซสชันหมดอายุตามปกติ) · มีป็อปอัพ/กำลังเลือก/กำลังพิมพ์
+  if (Auth.approver(user) || user.role === 'sales') {
+    const boss = Auth.approver(user), EVERY = boss ? 120000 : 180000, IDLE = 30 * 60000, title0 = document.title;
+    let lastPull = Date.now(), lastMove = Date.now(), running = false;
+    const waiting = () => all.filter(q => q.appr === 'wait' && q.status !== 'cancel').map(q => q.doc_no);
+    const sig = l => JSON.stringify(l.map(q => [q.doc_no, q.status, q.appr, q.updated_at, q.saved_at, q.so_ref, q.rev_no, (q.signed || []).length]));
+    const busy = () => pulling || document.querySelector('.modal-back') || (Date.now() - lastMove < 10000 && /^(SELECT|INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || ''));
+    const mark = () => { if (!boss) return; const n = waiting().length; document.title = (n ? `(${n}) ` : '') + title0; };
+    const auto = async () => {
+      if (running || document.hidden || !all.length || Date.now() - lastMove > IDLE || busy() || (!boss && !waiting().length)) return;
+      running = true; lastPull = Date.now();
+      const y = Number($('f-year').value) || '', was = sig(all), before = new Set(waiting());
+      const r = await Api.call('listQuotes', { year: y }, { silent: true, cache: true, fresh: true });
+      running = false;
+      if (!r.success || busy() || (Number($('f-year').value) || '') !== y || sig(all) !== was) return;   // ระหว่างดึงมีการแก้บนจอ → ทิ้งผลนี้ รอรอบหน้า
+      pulledAt = new Date().toTimeString().slice(0, 5).replace(':', '.');
+      if (sig(r.quotes) === was) return;
+      const okNow = r.quotes.filter(q => q.appr === 'ok' && q.status !== 'cancel' && before.has(q.doc_no)).map(q => q.doc_no);
+      if (!boss && !okNow.length) return;
+      const top = window.scrollY;
+      applyList(r, y); window.scrollTo(0, top); mark();
+      const add = waiting().filter(n => !before.has(n)).length;
+      if (!boss) UI.toast(`🟢 Manager อนุมัติแล้ว ${okNow.length === 1 ? okNow[0] : okNow.length + ' ใบ'} · พิมพ์ส่งลูกค้าได้`);
+      else if (add) UI.toast(`🟠 มีใบใหม่รออนุมัติ ${add} ใบ`);
+    };
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { lastMove = Date.now(); }, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastMove = Date.now(); if (Date.now() - lastPull > 20000) auto(); } });
+    setInterval(() => { mark(); if (Date.now() - lastPull >= EVERY) auto(); }, 15000);
+  }
+
   load(new Date().getFullYear());
 })();
