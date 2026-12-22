@@ -399,3 +399,10 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .att-row .pdf.img { background: #e8f1fd; color: #1e6fd9; }
 .att-row.open { cursor: pointer; }
 .att-row.open:hover { border-color: #1e6fd9; background: #eef5ff; }
+.att-h { margin: 10px 0 4px; font-weight: 600; color: #1b7a3d; }
+.att-h small { font-weight: 400; }
+.att-h.old { color: #c62828; }
+.att-h.warn { color: #b45309; background: #fff8ef; border: 1px solid #ffb74d; border-radius: 9px; padding: 8px 10px; }
+.att-row.old { background: #fff5f5; border-color: #f3b4b4; color: #b71c1c; }
+.att-row.old:hover { background: #ffecec; border-color: #c62828; }
+.att-btn.old, .sg-old { color: #c62828; border-color: #f3b4b4; background: #fff5f5; }

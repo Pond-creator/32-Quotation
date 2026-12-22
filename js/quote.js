@@ -537,11 +537,12 @@
     };
     const rv = n => n ? 'rev.' + String(n).padStart(2, '0') : 'ฉบับแรก';
     const KIND = { draft: '<span class="tag">📝 ดราฟต์</span>', edit: '<span class="tag">✏️ แก้ไข</span>', rev: '<span class="tag tag-rev">🔁 ออก rev ใหม่</span>' };
-    const drafts = L.filter(v => v.kind === 'draft').length, signed = r.signed || [];
+    const drafts = L.filter(v => v.kind === 'draft').length, isOld = f => (Number(f.rev) || 0) !== (Number(q.rev_no) || 0),
+      signed = (r.signed || []).slice().sort((a, b) => isOld(a) - isOld(b) || (Number(b.rev) || 0) - (Number(a.rev) || 0)), signedNow = signed.some(f => !isOld(f));
     const doc0 = q.original_doc_no || q.doc_no;
     const m0 = UI.modal(`<h3>🕘 ประวัติ ${esc(doc0)}</h3>
       <p class="mut">แก้ไขทั้งหมด ${L.length - 1} ครั้ง · 📝 ดราฟต์ (แก้ก่อน Manager อนุมัติ) ${drafts} ครั้ง · 🔁 rev ${Number(q.rev_no) || 0} ครั้ง</p>
-      ${signed.length ? `<div class="sec-s"><b>📎 ใบที่ลูกค้าเซ็น</b>${signed.map(f => `<div class="sg-row"><button class="btn btn-sm" data-sg="${esc(f.id)}">📎 ${esc(rv(f.rev))} · ${esc(f.name || (f.type === 'application/pdf' ? 'PDF' : 'รูป'))}</button> <span class="mut">${esc(Doc.stamp(f.at))} · ${esc(f.by || '')}</span></div>`).join('')}</div>` : ''}
+      ${signed.length ? `<div class="sec-s"><b>📎 ใบที่ลูกค้าเซ็น</b>${signedNow ? '' : `<div class="att-h warn" style="margin:6px 0 0">⚠️ ฉบับปัจจุบัน (${rv(q.rev_no)}) ลูกค้ายังไม่ได้เซ็น</div>`}${signed.map(f => `<div class="sg-row"><button class="btn btn-sm${isOld(f) ? ' sg-old' : ''}" data-sg="${esc(f.id)}">${isOld(f) ? '🔴 เก่า ·' : '📎'} ${esc(rv(f.rev))} · ${esc(f.name || (f.type === 'application/pdf' ? 'PDF' : 'รูป'))}</button> <span class="mut">${esc(Doc.stamp(f.at))} · ${esc(f.by || '')}</span></div>`).join('')}</div>` : ''}
       <div class="revs">${L.map((v, i) => `<div class="rev${v.current ? ' cur' : ''}">
         <div><b>${v.current ? 'ฉบับปัจจุบัน' : 'ฉบับที่ ' + v.rev}</b> <span class="tag">${rv(v.rev_no)}</span> ${i > 0 ? KIND[L[i - 1].kind] || '' : ''} <span class="mut">· ${esc(String(v.edited_at || '').slice(0, 16))} ${esc(v.edited_by || '')}</span>
           <span style="float:right">${m(v.subtotal)} บาท</span></div>

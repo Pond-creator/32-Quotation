@@ -314,6 +314,13 @@
     return `<th class="${cls}" data-sort="${k}">${label}${s}</th>`;
   }
 
+  // ปุ่มใบลูกค้าเซ็น: นับเฉพาะไฟล์ของฉบับปัจจุบัน · มีแต่ของฉบับเก่า = ปุ่มแดง
+  function signedBtn(q) {
+    if (!q.signed || !q.signed.length) return '';
+    const n = q.signed.filter(f => (Number(f.rev) || 0) === (Number(q.rev_no) || 0)).length;
+    return n ? ` <button class="btn btn-sm att-btn" data-signed="${esc(q.doc_no)}" title="ดูใบที่ลูกค้าเซ็น · แนบเพิ่ม">📎 ใบลูกค้าเซ็น${n > 1 ? ` (${n})` : ''}</button>`
+      : ` <button class="btn btn-sm att-btn old" data-signed="${esc(q.doc_no)}" title="ฉบับปัจจุบันลูกค้ายังไม่ได้เซ็น · กดดูใบเซ็นของฉบับเก่า">📎 ใบเซ็นฉบับเก่า</button>`;
+  }
   function drawList(rows) {
     if (!rows.length) { $('panel').innerHTML = '<div class="empty">ไม่มีใบเสนอราคาตามเงื่อนไขนี้</div>'; return; }
     sortRows(rows, 'list');
@@ -334,7 +341,7 @@
         <td class="r">${money(q.subtotal)}</td><td class="r">${money(q.total)}</td>
         <td class="nowrap">${canEdit(q)
           ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
-          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${q.signed && q.signed.length ? ` <button class="btn btn-sm att-btn" data-signed="${esc(q.doc_no)}" title="ดูใบที่ลูกค้าเซ็น · แนบเพิ่ม">📎 ใบลูกค้าเซ็น${q.signed.length > 1 ? ` (${q.signed.length})` : ''}</button>` : ''}</td>
+          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${signedBtn(q)}</td>
         <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
@@ -444,7 +451,7 @@
     if (sg) {
       const q = all.find(x => x.doc_no === sg.dataset.signed); if (!q) return;
       const mine = user.role === 'admin' || (user.role === 'sales' && String(q.owner_id) === String(user.id));
-      if (!(await UI.signedList(q.doc_no, Doc.docLabel(q), q.signed, mine && q.status === 'won'))) return;
+      if (!(await UI.signedList(q.doc_no, Doc.docLabel(q), q.signed, mine && q.status === 'won', q.rev_no))) return;
       const files = await UI.attachSigned(Doc.docLabel(q), true);
       if (!files) return;
       const r = await Api.call('addSigned', { doc_no: q.doc_no, files }, { label: `กำลังอัปโหลด ${files.length} ไฟล์...`, timeout: 240000 });

@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261222t', at: '22/12/2026 14:49' };
+const APP_BUILD = { v: '20261222u', at: '22/12/2026 14:56' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -230,12 +230,19 @@ const UI = {
     });
   },
   // รายการไฟล์ที่ลูกค้าเซ็นของใบ (หลายไฟล์/หลาย rev) · canAdd = มีปุ่มแนบเพิ่ม · คืน true ถ้ากดแนบเพิ่ม
-  signedList(doc, label, list, canAdd) {
-    if (list.length === 1 && !canAdd) { UI.openSigned(doc, list[0].id); return Promise.resolve(false); }
+  // แยก: ไฟล์ของฉบับปัจจุบัน (rev) อยู่บน · ไฟล์ของฉบับเก่าอยู่ท้าย สีแดง (เก็บไว้เป็นหลักฐาน ใช้กับฉบับนี้ไม่ได้)
+  signedList(doc, label, list, canAdd, rev) {
+    rev = Number(rev) || 0;
+    const cur = list.filter(f => (Number(f.rev) || 0) === rev).reverse(), old = list.filter(f => (Number(f.rev) || 0) !== rev).reverse();
+    if (cur.length === 1 && !old.length && !canAdd) { UI.openSigned(doc, cur[0].id); return Promise.resolve(false); }
     const dt = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}.${m[5]} น.` : ''; };
+    const rv = n => Number(n) ? 'rev.' + String(n).padStart(2, '0') : 'ฉบับแรก';
+    const row = (f, o) => `<button class="att-row open${o ? ' old' : ''}" data-id="${esc(f.id)}"><span class="pdf${f.type === 'application/pdf' ? '' : ' img'}">${f.type === 'application/pdf' ? 'PDF' : 'รูป'}</span><span class="n">${esc(f.name || 'ไฟล์')}</span><small class="mut">${o ? `<b>${rv(f.rev)}</b> · ` : ''}${dt(f.at)}</small></button>`;
     return new Promise(done => {
-      const m = UI.modal(`<h3>📎 ใบที่ลูกค้าเซ็น · ${esc(label)}</h3><p class="mut" style="margin:0 0 8px">${list.length} ไฟล์ · กดชื่อเพื่อเปิดดู</p>
-        <div class="att-list">${list.slice().reverse().map(f => `<button class="att-row open" data-id="${esc(f.id)}"><span class="pdf${f.type === 'application/pdf' ? '' : ' img'}">${f.type === 'application/pdf' ? 'PDF' : 'รูป'}</span><span class="n">${esc(f.name || 'ไฟล์')}</span><small class="mut">${f.rev ? 'rev.' + String(f.rev).padStart(2, '0') + ' · ' : ''}${dt(f.at)}</small></button>`).join('')}</div>
+      const m = UI.modal(`<h3>📎 ใบที่ลูกค้าเซ็น · ${esc(label)}</h3>
+        ${cur.length ? `<p class="att-h">✅ ฉบับปัจจุบัน (${rv(rev)}) · ${cur.length} ไฟล์</p><div class="att-list">${cur.map(f => row(f)).join('')}</div>`
+          : `<p class="att-h warn">⚠️ ฉบับปัจจุบัน (${rv(rev)}) ลูกค้ายังไม่ได้เซ็น<br><small>แนบใบที่เซ็นใหม่ตอนเลือก "ได้งาน"</small></p>`}
+        ${old.length ? `<p class="att-h old">🔴 ฉบับเก่า · ${old.length} ไฟล์ <small>(เก็บเป็นหลักฐาน ใช้กับฉบับนี้ไม่ได้)</small></p><div class="att-list">${old.map(f => row(f, true)).join('')}</div>` : ''}
         <div class="modal-actions">${canAdd ? '<button class="btn" data-a="add">➕ แนบเพิ่ม</button>' : ''}<button class="btn btn-primary" data-a="x">ปิด</button></div>`, { sticky: true });
       m.el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => UI.openSigned(doc, b.dataset.id));
       m.el.querySelector('[data-a=x]').onclick = () => { m.close(); done(false); };
