@@ -390,3 +390,12 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .card.appr-card { border: 2px solid #ffb74d; background: #fff8ef; }
 .card.appr-card .v { color: #e65100; }
 .pv-small { color: #c62828; font-weight: 600; }
+.att-list { max-height: 300px; overflow: auto; margin: 8px 0; }
+.att-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 9px; background: #f8fafc; font: inherit; font-size: 14px; text-align: left; }
+.att-row .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-row small { white-space: nowrap; }
+.att-row img, .att-row .pdf { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; flex: none; }
+.att-row .pdf { display: flex; align-items: center; justify-content: center; background: #fdecea; color: #c62828; font-size: 12px; font-weight: 700; }
+.att-row .pdf.img { background: #e8f1fd; color: #1e6fd9; }
+.att-row.open { cursor: pointer; }
+.att-row.open:hover { border-color: #1e6fd9; background: #eef5ff; }

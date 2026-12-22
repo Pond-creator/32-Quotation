@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261222o', at: '22/12/2026 14:10' };
+const APP_BUILD = { v: '20261222p', at: '22/12/2026 14:12' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -174,36 +174,72 @@ const UI = {
     });
   },
   // ✅ ได้งาน: แนบใบเสนอราคาที่ลูกค้าเซ็นแล้ว (รูป/PDF) → คืน { data, name } หรือ null ถ้ากดยกเลิก
-  attachSigned(label) {
+  // แนบได้หลายไฟล์ · คืน [{name, data}] หรือ null (ยกเลิก) · more = แนบเพิ่มในใบที่ได้งานแล้ว
+  attachSigned(label, more) {
+    const MB = 1024 * 1024, MAXN = 10;
     return new Promise(done => {
-      const m = UI.modal(`<div class="done-ico">✅</div><h3 class="center">ได้งาน · ${esc(label)}</h3>
-        <p class="center">แนบ<b>ใบเสนอราคาที่ลูกค้าเซ็นแล้ว</b> (ถ่ายรูป หรือไฟล์ PDF)<br><small class="mut">ถือว่าจบงานใบนี้ · ไฟล์เก็บใน Drive ของบริษัทแบบส่วนตัว</small></p>
-        <label class="btn btn-lg att-pick" style="justify-content:center;cursor:pointer">📎 เลือกรูป / PDF<input type="file" id="att-f" accept="image/*,application/pdf" style="display:none"></label>
-        <p class="center" id="att-n"></p><p class="err center" id="att-err"></p>
-        <div class="modal-actions"><button class="btn" data-a="x">ยกเลิก</button><button class="btn btn-primary" data-a="ok" disabled>✅ ยืนยันได้งาน</button></div>`, { cls: 'modal-done', sticky: true });
-      const f = m.el.querySelector('#att-f'), ok = m.el.querySelector('[data-a=ok]');
-      let file = null;
-      f.onchange = async () => {
-        const x = f.files[0]; if (!x) return;
-        m.el.querySelector('#att-err').textContent = '';
-        try {
-          if (x.type === 'application/pdf') {
-            if (x.size > 10 * 1024 * 1024) throw new Error('PDF ใหญ่เกิน 10 MB');
-            file = { name: x.name, data: await new Promise((ok2, no) => { const rd = new FileReader(); rd.onload = () => ok2(rd.result); rd.onerror = no; rd.readAsDataURL(x); }) };
-          } else if (/^image\//.test(x.type)) {
-            const img = await new Promise((ok2, no) => { const i = new Image(); i.onload = () => ok2(i); i.onerror = () => no(new Error('เปิดรูปไม่ได้')); i.src = URL.createObjectURL(x); });
-            const k = Math.min(1, 2200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-            const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-            URL.revokeObjectURL(img.src);
-            file = { name: x.name, data: c.toDataURL('image/jpeg', 0.85) };
-          } else throw new Error('ต้องเป็นรูป หรือ PDF');
-          m.el.querySelector('#att-n').innerHTML = `📄 <b>${esc(x.name)}</b>`;
-          ok.disabled = false;
-        } catch (e) { file = null; ok.disabled = true; m.el.querySelector('#att-err').textContent = e.message; }
+      const m = UI.modal(`<div class="done-ico">${more ? '📎' : '✅'}</div><h3 class="center">${more ? 'แนบเพิ่ม' : 'ได้งาน'} · ${esc(label)}</h3>
+        <p class="center">แนบ<b>ใบเสนอราคาที่ลูกค้าเซ็นแล้ว</b> (ถ่ายรูป หรือไฟล์ PDF)<br><b>แนบได้หลายไฟล์</b> · สูงสุด ${MAXN} ไฟล์<br><small class="mut">${more ? 'ไฟล์เดิมยังอยู่ครบ' : 'ถือว่าจบงานใบนี้'} · ไฟล์เก็บใน Drive ของบริษัทแบบส่วนตัว</small></p>
+        <label class="btn btn-lg att-pick" style="justify-content:center;cursor:pointer"><span id="att-t">📎 เลือกรูป / PDF</span><input type="file" id="att-f" accept="image/*,application/pdf" multiple style="display:none"></label>
+        <div id="att-n" class="att-list"></div><p class="err center" id="att-err"></p>
+        <div class="modal-actions"><button class="btn" data-a="x">ยกเลิก</button><button class="btn btn-primary" data-a="ok" disabled>✅ ยืนยัน</button></div>`, { cls: 'modal-done', sticky: true });
+      const $m = s => m.el.querySelector(s), f = $m('#att-f'), ok = $m('[data-a=ok]');
+      let files = [], busy = false;
+      const size = x => Math.round(x.data.length * 0.75);
+      const show = () => {
+        $m('#att-n').innerHTML = files.map((x, i) => `<div class="att-row">${/^data:image/.test(x.data) ? `<img src="${x.data}" alt="">` : '<span class="pdf">PDF</span>'}<span class="n">${esc(x.name)}</span><small class="mut">${(size(x) / MB).toFixed(1)} MB</small><button class="btn btn-sm" data-rm="${i}" title="เอาไฟล์นี้ออก">✕</button></div>`).join('');
+        $m('#att-t').textContent = busy ? '⏳ กำลังอ่านไฟล์...' : files.length ? '➕ เพิ่มไฟล์อีก' : '📎 เลือกรูป / PDF';
+        ok.textContent = `✅ ยืนยัน${more ? 'แนบเพิ่ม' : 'ได้งาน'}${files.length ? ` (${files.length} ไฟล์)` : ''}`;
+        ok.disabled = busy || !files.length;
+        $m('#att-n').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (busy) return; files.splice(+b.dataset.rm, 1); $m('#att-err').textContent = ''; show(); });
       };
-      m.el.querySelector('[data-a=x]').onclick = () => { m.close(); done(null); };
-      ok.onclick = () => { m.close(); done(file); };
+      const read = async x => {
+        if (x.type === 'application/pdf') {
+          if (x.size > 10 * MB) throw new Error('PDF ใหญ่เกิน 10 MB');
+          return new Promise((yes, no) => { const rd = new FileReader(); rd.onload = () => yes(rd.result); rd.onerror = () => no(new Error('เปิดไฟล์ไม่ได้')); rd.readAsDataURL(x); });
+        }
+        if (!/^image\//.test(x.type)) throw new Error('ต้องเป็นรูป หรือ PDF');
+        const img = await new Promise((yes, no) => { const i = new Image(); i.onload = () => yes(i); i.onerror = () => no(new Error('เปิดรูปไม่ได้')); i.src = URL.createObjectURL(x); });
+        const k = Math.min(1, 2200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        return c.toDataURL('image/jpeg', 0.85);
+      };
+      f.onchange = async () => {
+        const pick = [...f.files]; f.value = '';                       // ล้างค่า → เลือกไฟล์เดิมซ้ำหลังลบได้
+        if (!pick.length || busy) return;
+        const bad = [];
+        busy = true; show();
+        for (const x of pick) {
+          const key = x.name + '|' + x.size + '|' + x.lastModified;
+          if (files.some(y => y.key === key)) continue;                // เลือกไฟล์เดิมซ้ำ = ข้าม
+          try {
+            if (files.length >= MAXN) throw new Error(`เกิน ${MAXN} ไฟล์`);
+            const y = { key, name: x.name, data: await read(x) };
+            if (files.reduce((t, z) => t + size(z), size(y)) > 20 * MB) throw new Error('รวมกันเกิน 20 MB');
+            files.push(y);
+          } catch (e) { bad.push(`${x.name}: ${e.message}`); }
+        }
+        busy = false; show();
+        $m('#att-err').innerText = bad.join('\n');
+      };
+      show();
+      $m('[data-a=x]').onclick = () => { m.close(); done(null); };
+      ok.onclick = () => { m.close(); done(files.map(x => ({ name: x.name, data: x.data }))); };
+    });
+  },
+  // รายการไฟล์ที่ลูกค้าเซ็นของใบ (หลายไฟล์/หลาย rev) · canAdd = มีปุ่มแนบเพิ่ม · คืน true ถ้ากดแนบเพิ่ม
+  signedList(doc, label, list, canAdd) {
+    if (list.length === 1 && !canAdd) { UI.openSigned(doc, list[0].id); return Promise.resolve(false); }
+    const dt = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}.${m[5]} น.` : ''; };
+    return new Promise(done => {
+      const m = UI.modal(`<h3>📎 ใบที่ลูกค้าเซ็น · ${esc(label)}</h3><p class="mut" style="margin:0 0 8px">${list.length} ไฟล์ · กดชื่อเพื่อเปิดดู</p>
+        <div class="att-list">${list.slice().reverse().map(f => `<button class="att-row open" data-id="${esc(f.id)}"><span class="pdf${f.type === 'application/pdf' ? '' : ' img'}">${f.type === 'application/pdf' ? 'PDF' : 'รูป'}</span><span class="n">${esc(f.name || 'ไฟล์')}</span><small class="mut">${f.rev ? 'rev.' + String(f.rev).padStart(2, '0') + ' · ' : ''}${dt(f.at)}</small></button>`).join('')}</div>
+        <div class="modal-actions">${canAdd ? '<button class="btn" data-a="add">➕ แนบเพิ่ม</button>' : ''}<button class="btn btn-primary" data-a="x">ปิด</button></div>`, { sticky: true });
+      m.el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => UI.openSigned(doc, b.dataset.id));
+      m.el.querySelector('[data-a=x]').onclick = () => { m.close(); done(false); };
+      const a = m.el.querySelector('[data-a=add]'); if (a) a.onclick = () => { m.close(); done(true); };
     });
   },
   // เปิดไฟล์ใบที่ลูกค้าเซ็น (แท็บใหม่)

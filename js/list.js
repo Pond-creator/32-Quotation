@@ -334,7 +334,7 @@
         <td class="r">${money(q.subtotal)}</td><td class="r">${money(q.total)}</td>
         <td class="nowrap">${canEdit(q)
           ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
-          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${q.signed && q.signed.length ? ` <button class="btn btn-sm att-btn" data-signed="${esc(q.doc_no)}" title="ดูใบที่ลูกค้าเซ็น${q.signed.length > 1 ? ` (ล่าสุด จาก ${q.signed.length} ไฟล์ · ดูทั้งหมดที่ประวัติในใบ)` : ''}">📎 ใบลูกค้าเซ็น</button>` : ''}</td>
+          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${q.signed && q.signed.length ? ` <button class="btn btn-sm att-btn" data-signed="${esc(q.doc_no)}" title="ดูใบที่ลูกค้าเซ็น · แนบเพิ่ม">📎 ใบลูกค้าเซ็น${q.signed.length > 1 ? ` (${q.signed.length})` : ''}</button>` : ''}</td>
         <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
@@ -431,7 +431,7 @@
     m.el.querySelector('[data-x]').onclick = () => m.close();
   }
 
-  $('panel').addEventListener('click', e => {
+  $('panel').addEventListener('click', async e => {
     const h = e.target.closest('th[data-sort]');
     if (h) {
       const s = sort[tab];
@@ -441,7 +441,16 @@
     const v = e.target.closest('[data-vat]');
     if (v) { sessionStorage.setItem('qt_vat', v.dataset.vat); draw(); return; }
     const sg = e.target.closest('[data-signed]');
-    if (sg) { const q = all.find(x => x.doc_no === sg.dataset.signed); const f = q && q.signed[q.signed.length - 1]; if (f) UI.openSigned(q.doc_no, f.id); return; }
+    if (sg) {
+      const q = all.find(x => x.doc_no === sg.dataset.signed); if (!q) return;
+      const mine = user.role === 'admin' || (user.role === 'sales' && String(q.owner_id) === String(user.id));
+      if (!(await UI.signedList(q.doc_no, Doc.docLabel(q), q.signed, mine && q.status === 'won'))) return;
+      const files = await UI.attachSigned(Doc.docLabel(q), true);
+      if (!files) return;
+      const r = await Api.call('addSigned', { doc_no: q.doc_no, files }, { label: `กำลังอัปโหลด ${files.length} ไฟล์...`, timeout: 240000 });
+      if (!r.success) { UI.alert(r.message); return; }
+      await load(Number($('f-year').value), true); UI.toast(`แนบเพิ่ม ${files.length} ไฟล์แล้ว ✓`); return;
+    }
     const ec = e.target.closest('[data-ec]');
     if (ec) { editOrCopy(ec.dataset.ec, !!ec.dataset.can); return; }
     const b = e.target.closest('[data-sale]');
@@ -455,15 +464,16 @@
     if (!s) return;
     const q = all.find(x => x.doc_no === s.dataset.doc);
     const prev = q.status;
-    let file = null;
+    let files = null;
     if (s.value === 'won' && q.appr !== 'pre' && !q.signed_cur) {     // ได้งาน = ต้องแนบใบที่ลูกค้าเซ็น
-      file = await UI.attachSigned(Doc.docLabel(q));
-      if (!file) { s.value = prev; return; }
+      files = await UI.attachSigned(Doc.docLabel(q));
+      if (!files) { s.value = prev; return; }
     }
-    const r = await Api.call('setStatus', { doc_no: q.doc_no, status: s.value, file }, { label: file ? 'กำลังอัปโหลดใบที่ลูกค้าเซ็น...' : 'กำลังบันทึกสถานะ...' });
-    if (!r.success) { s.value = prev; UI.alert(r.message); return; }
+    const r = await Api.call('setStatus', Object.assign({ doc_no: q.doc_no, status: s.value }, !files ? {} : files.length === 1 ? { file: files[0] } : { files }),
+      { label: files ? `กำลังอัปโหลดใบที่ลูกค้าเซ็น ${files.length} ไฟล์...` : 'กำลังบันทึกสถานะ...', timeout: files ? 240000 : undefined });
+    if (!r.success) { s.value = prev; UI.alert(files && files.length > 1 && r.code === 'NEED_FILE' ? 'แนบหลายไฟล์ยังใช้ไม่ได้ — ผู้ดูแลต้อง Deploy Code.gs v30 ก่อน' : r.message); return; }
     q.status = s.value; s.className = 'st st-' + s.value;
-    if (file) { Api.clearCache(); await load(Number($('f-year').value), true); UI.toast(`${Doc.docLabel(q)} → ได้งาน ✓ แนบใบลูกค้าเซ็นแล้ว`); return; }
+    if (files) { Api.clearCache(); await load(Number($('f-year').value), true); UI.toast(`${Doc.docLabel(q)} → ได้งาน ✓ แนบใบลูกค้าเซ็น ${files.length} ไฟล์`); return; }
     UI.toast(`${q.doc_no} → ${ST[q.status]}`);
     draw();
   });
