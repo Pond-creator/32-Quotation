@@ -304,7 +304,7 @@
         <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td>
         <td class="r">${money(q.subtotal)}</td><td class="r">${money(q.total)}</td>
         <td>${canEdit(q)
-          ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${k === 'won' && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${k === 'won' && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
+          ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
           : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}</td>
         <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
