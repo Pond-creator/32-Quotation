@@ -125,11 +125,10 @@
     }
     bar.innerHTML = `
       <div class="sum">ยอดรวม <b id="bar-total">${Doc.money(Doc.calc(q, q.template).total)}</b> บาท <small>(รวม VAT)</small></div>
+      ${q.original_doc_no ? `<button class="btn" id="b-so" title="ลูกค้าสั่งแล้ว ใส่เลข SO เพื่อผูกยอดขายจริง">🔗 ${q.so_ref ? 'SO ' + esc(q.so_ref) : 'ใส่เลข SO ถ้าออกเลขแล้ว'}</button>` : ''}
       <div class="sp"></div>
-      ${q.original_doc_no ? `<a class="btn" href="quote.html?copy=${encodeURIComponent(q.original_doc_no)}">📄 คัดลอกเป็นใบใหม่</a>` : `<button class="btn" id="b-clear">🧹 ล้างฟอร์ม</button>`}
-      ${q.original_doc_no ? `<button class="btn" id="b-so" title="ลูกค้าสั่งแล้ว ใส่เลข SO เพื่อผูกยอดขายจริง">🔗 ${q.so_ref ? 'SO ' + esc(q.so_ref) : 'ใส่เลข SO'}</button>` : ''}
-      <button class="btn" id="b-pv" title="ดูหน้าตาก่อนพิมพ์ · ขยับลายเซ็น / บีบหรือลบบรรทัดเงื่อนไขได้">👁️ ดูตัวอย่าง</button>
-      <button class="btn" id="b-print">🖨️ พิมพ์</button>
+      ${q.original_doc_no ? '' : `<button class="btn" id="b-clear">🧹 ล้างฟอร์ม</button>`}
+      <button class="btn" id="b-pv" title="ดูหน้าตาก่อนพิมพ์ · พิมพ์ได้จากในนี้ · ขยับลายเซ็น / บีบหรือลบบรรทัดเงื่อนไขได้">👁️ ดูตัวอย่าง / พิมพ์</button>
       <button class="btn btn-primary btn-lg" id="b-save">✅ ยืนยันบันทึก</button>`;
     bar.querySelector('#b-save').onclick = () => save(false);
     const bso = bar.querySelector('#b-so');
@@ -137,7 +136,6 @@
       const r = await UI.linkSO(q.original_doc_no, q.so_ref, q.sale_code);
       if (r) { q.so_ref = r.so; q.status = r.so ? 'won' : 'open'; renderBar(); }
     };
-    bar.querySelector('#b-print').onclick = savePrint;
     bar.querySelector('#b-pv').onclick = openPreview;
     const c = bar.querySelector('#b-clear');
     if (c) c.onclick = async () => {
