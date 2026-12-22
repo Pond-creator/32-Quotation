@@ -87,9 +87,23 @@
     const same = () => !$('f-year').options.length || (Number($('f-year').value) || 0) === (Number(year) || 0);   // เปลี่ยนปีไปแล้ว → ไม่เอาข้อมูลปีเก่ามาทับ
     applyList(await Api.call('listQuotes', { year: year || '' }, { label: 'กำลังโหลดรายการ...', cache: true, fresh, onFresh: r => { if (same()) applyList(r, year); } }), year);
   }
+  // กดปุ่ม รออนุมัติ/อนุมัติแล้ว → กรองจากที่มีให้เห็นทันที แล้วดึงของล่าสุดจากระบบมาแทน
+  let pullN = 0, pulling = false, pulledAt = '';
+  async function pullAppr() {
+    const n = ++pullN, y = Number($('f-year').value) || '';
+    pulling = true; draw();
+    const r = await Api.call('listQuotes', { year: y }, { silent: true, cache: true, fresh: true });
+    if (n !== pullN) return;                                             // กดซ้ำ/กดอีกปุ่มแล้ว → ใช้ผลรอบล่าสุดเท่านั้น
+    pulling = false;
+    if (!r.success) { draw(); UI.toast('ดึงข้อมูลล่าสุดไม่ได้ — แสดงข้อมูลเดิมไปก่อน'); return; }
+    if ((Number($('f-year').value) || '') !== y) { draw(); return; }     // เปลี่ยนปีไปแล้ว
+    pulledAt = new Date().toTimeString().slice(0, 5).replace(':', '.');
+    applyList(r, y);
+  }
   function applyList(r, year) {
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     all = r.quotes;
+    all.forEach(q => q.act = String((q.appr === 'ok' && q.approved_at) || q.saved_at || q.updated_at || q.created_at || ''));   // เวลาล่าสุดของใบ
     const sel = $('f-year');
     const cur = new Date().getFullYear();
     const years = [...new Set([cur, ...r.years])].sort((a, b) => b - a);
@@ -143,11 +157,18 @@
       <div class="card flt${on('won')}" data-f="won" title="กดเพื่อดูเฉพาะใบที่ได้งาน · กดซ้ำ = ดูทั้งหมด"><div class="k">ได้งาน<b class="go">${fs === 'won' ? '✓ กำลังดู' : 'กดดู ›'}</b></div><div class="v" style="color:var(--ok)">${money0(sum(won, 'subtotal'))}</div><div class="s">${won.length} ใบ (ก่อน VAT)</div></div>
       <div class="card${waitN ? ' appr-card' : ''}"><div class="k">Manager อนุมัติ</div>
         <button class="num-pick${on('appr')}" data-f="appr" title="กดดูเฉพาะใบที่รออนุมัติ · กดซ้ำ = ดูทั้งหมด"><span>🟠 รออนุมัติ</span><b>${waitN}</b></button>
-        <button class="num-pick ok${on('approk')}" data-f="approk" title="กดดูเฉพาะใบที่อนุมัติแล้ว · กดซ้ำ = ดูทั้งหมด"><span>🟢 อนุมัติแล้ว</span><b>${okN}</b></button><div class="s">${waitN ? (Auth.approver(user) ? 'กดดูใบที่รอ แล้วเปิดเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้') : 'ไม่มีใบค้างอนุมัติ'}${preN ? ` · ก่อนขึ้นระบบ ${preN}` : ''}</div></div>
+        <button class="num-pick ok${on('approk')}" data-f="approk" title="กดดูเฉพาะใบที่อนุมัติแล้ว · กดซ้ำ = ดูทั้งหมด"><span>🟢 อนุมัติแล้ว</span><b>${okN}</b></button><div class="s">${pulling ? '⏳ กำลังดึงข้อมูลล่าสุด...' : pulledAt && (fs === 'appr' || fs === 'approk') ? `✓ ข้อมูลล่าสุด ${pulledAt} น.` : waitN ? (Auth.approver(user) ? 'กดดูใบที่รอ แล้วเปิดเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้') : 'ไม่มีใบค้างอนุมัติ'}${preN ? ` · ก่อนขึ้นระบบ ${preN}` : ''}</div></div>
       <div class="card"><div class="k">อัตราได้งาน</div><div class="v">${decided ? Math.round(won.length * 100 / decided) + '%' : '-'}</div><div class="s">จากที่ทราบผลแล้ว ${decided} ใบ · รอผล ${rows.filter(q => q.status === 'open').length}</div></div>`;
 
     // การ์ด = ปุ่มกรอง: กดเลือก · กดซ้ำหรือกด "ใบเสนอราคา" = กลับมาดูทั้งหมด
-    $('cards').querySelectorAll('[data-f]').forEach(c => c.onclick = () => { const k = c.dataset.f; $('f-status').value = k === fs ? '' : k; setTab('list'); });
+    $('cards').querySelectorAll('[data-f]').forEach(c => c.onclick = () => {
+      const k = c.dataset.f === fs ? '' : c.dataset.f, ap = k === 'appr' || k === 'approk';
+      $('f-status').value = k;
+      if (ap) sort.list = ['act', -1];                                   // ใบที่เพิ่งบันทึก/เพิ่งอนุมัติ อยู่บนสุด
+      else if (sort.list[0] === 'act') sort.list = ['doc_no', -1];
+      setTab('list');
+      if (ap) pullAppr();
+    });
     if (tab === 'list') drawList(rows);
     if (tab === 'cust') drawGroup(rows, q => (q.tax_id || q.customer_name).trim(), 'ลูกค้า', q => q.customer_name, true);
     if (tab === 'sales') drawGroup(rows, q => q.owner_name, 'เซลล์', q => q.owner_name, false);
