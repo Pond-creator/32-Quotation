@@ -289,7 +289,7 @@
     $('panel').innerHTML = `<table class="grid"><thead><tr>
         ${th('list', 'doc_no', 'เลขที่')}${th('list', 'doc_date', 'วันที่')}${th('list', 'customer_name', 'ลูกค้า')}
         <th>รายการ</th>${th('list', 'owner_name', 'เซลล์')}${th('list', 'subtotal', 'ก่อน VAT', 'r')}${th('list', 'total', 'รวม VAT', 'r')}
-        ${th('list', 'status', 'สถานะ')}<th></th></tr></thead><tbody>
+        ${th('list', 'status', '🔥 สถานะ <small>(สำคัญ)</small>', 'st-hot').replace('<th ', `<th data-tip="สำคัญมาก! อัปเดตสถานะทุกใบให้ตรงความจริง (ได้งาน / ไม่ได้งาน / ยกเลิก) เพราะใช้วัดผลสิ่งที่เสนอไป ให้ตรงกับ SO จริง" `)}<th></th></tr></thead><tbody>
       ${rows.map(q => `<tr>
         <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a>
           ${q.hide_no || q.rev_count || q.no_vat ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.no_vat ? '<span class="tag" title="ใบนี้ไม่คิด VAT">🌏 ไม่มี VAT</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
