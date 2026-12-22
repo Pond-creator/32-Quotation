@@ -90,7 +90,14 @@
 .signs .s-bot { margin-top: 2px; }
 .signs .s-sign { margin-top: auto; max-height: 17mm; max-width: 80%; object-fit: contain; display: block; }
 .signs .s-mid .s-bot { margin-top: auto; }
-.signs .s-sign + .s-bot { margin-top: 2px; }
+.signs .s-sign + .s-bot, .signs .s-sign + .s-name { margin-top: 2px; }
+/* ✍️ ช่อง Manager: Manager กดเพื่อเซ็นอนุมัติ · เซลล์เห็นสถานะรออนุมัติ (ไม่พิมพ์ลงกระดาษ) */
+.s-appr { position: relative; }
+.s-appr.can-appr { cursor: pointer; border-radius: 6px; outline: 2px dashed #1e6fd9; outline-offset: 2px; }
+.s-appr.can-appr:hover { background: #eef5ff; }
+.s-appr .appr-hint { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); white-space: nowrap; font-size: 9.5pt; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+.appr-hint.wait { background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; }
+.appr-hint.go { background: #1e6fd9; color: #fff; }
 .signs .s-col:first-child .s-bot { margin-top: auto; }
 .signs .s-col:first-child { position: relative; }
 .signs .s-col:first-child .stamp { position: absolute; right: -9mm; top: 9mm; margin: 0; }

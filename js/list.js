@@ -3,7 +3,7 @@
 //  เซลล์เห็นเฉพาะใบของตัวเอง · ผู้ดูแลและผู้ดูเห็นทั้งหมด (ตัดสิทธิ์ที่หลังบ้าน)
 // ============================================================
 (async function () {
-  const user = Auth.require(['admin', 'sales', 'view']);
+  const user = Auth.require(['admin', 'sales', 'view', 'manager']);
   if (!user) return;
 
   const $ = id => document.getElementById(id);
@@ -112,7 +112,7 @@
     const m = $('f-month').value, o = $('f-owner').value, s = $('f-status').value, ind = $('f-ind').value;
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter(q => {
-      if (s ? q.status !== s : q.status === 'cancel') return false;
+      if (s === 'appr' ? (q.appr !== 'wait' || q.status === 'cancel') : s ? q.status !== s : q.status === 'cancel') return false;
       if (m && Number(String(q.doc_date).slice(5, 7)) !== Number(m)) return false;
       if (o && q.owner_name !== o) return false;
       if (ind && (q.industry || '-') !== ind) return false;
@@ -131,12 +131,15 @@
     const won = rows.filter(q => q.status === 'won'), lost = rows.filter(q => q.status === 'lost');
     const decided = won.length + lost.length;
     const custs = new Set(rows.map(q => (q.tax_id || q.customer_name).trim()));
+    const waitN = all.filter(q => q.appr === 'wait' && q.status !== 'cancel').length;
     $('cards').innerHTML = `
       <div class="card"><div class="k">ใบเสนอราคา</div><div class="v">${rows.length.toLocaleString()} ใบ</div><div class="s">${custs.size} ลูกค้า</div></div>
       <div class="card"><div class="k">มูลค่าที่เสนอ (ก่อน VAT)</div><div class="v">${money0(sum(rows, 'subtotal'))}</div><div class="s">รวม VAT ${money0(sum(rows, 'total'))} บาท</div></div>
       <div class="card"><div class="k">ได้งาน</div><div class="v" style="color:var(--ok)">${money0(sum(won, 'subtotal'))}</div><div class="s">${won.length} ใบ (ก่อน VAT)</div></div>
+      ${waitN ? `<div class="card appr-card" id="c-appr" title="กดเพื่อดูเฉพาะใบที่รอ Manager อนุมัติ"><div class="k">🟠 รอ Manager อนุมัติ</div><div class="v">${waitN} ใบ</div><div class="s">${Auth.approver(user) ? 'กดดู แล้วเปิดใบเพื่อเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้'}</div></div>` : ''}
       <div class="card"><div class="k">อัตราได้งาน</div><div class="v">${decided ? Math.round(won.length * 100 / decided) + '%' : '-'}</div><div class="s">จากที่ทราบผลแล้ว ${decided} ใบ · รอผล ${rows.filter(q => q.status === 'open').length}</div></div>`;
 
+    const ca = $('c-appr'); if (ca) ca.onclick = () => { $('f-status').value = 'appr'; $('f-month').value = ''; setTab('list'); };
     if (tab === 'list') drawList(rows);
     if (tab === 'cust') drawGroup(rows, q => (q.tax_id || q.customer_name).trim(), 'ลูกค้า', q => q.customer_name, true);
     if (tab === 'sales') drawGroup(rows, q => q.owner_name, 'เซลล์', q => q.owner_name, false);
@@ -292,6 +295,8 @@
         ${th('list', 'status', '🔥 สถานะ <small>(สำคัญ)</small>', 'st-hot').replace('<th ', `<th data-tip="สำคัญมาก! อัปเดตสถานะทุกใบให้ตรงความจริง (ได้งาน / ไม่ได้งาน / ยกเลิก) เพราะใช้วัดผลสิ่งที่เสนอไป ให้ตรงกับ SO จริง" `)}<th></th></tr></thead><tbody>
       ${rows.map(q => `<tr>
         <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a>
+          <div>${q.appr === 'wait' ? '<span class="appr appr-wait" title="Manager ต้องเซ็นอนุมัติก่อน ถึงพิมพ์ส่งลูกค้าได้">🟠 รอ Manager อนุมัติ</span>'
+            : q.appr === 'ok' ? `<span class="appr appr-ok" title="อนุมัติโดย ${esc(q.approved_by || '')}">🟢 อนุมัติแล้ว</span>` : '<span class="appr appr-pre" title="ใบที่ออกก่อนขึ้นระบบจริง (ปี 2026) ถือว่าอนุมัติแล้ว">✓ ก่อนขึ้นระบบ</span>'}</div>
           ${q.hide_no || q.rev_count || q.no_vat ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.no_vat ? '<span class="tag" title="ใบนี้ไม่คิด VAT">🌏 ไม่มี VAT</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
         <td class="nowrap">${Doc.dmy(q.doc_date)}</td>
         <td>${esc(q.customer_name)}${q.tax_id ? `<div class="mut">${esc(q.tax_id)}</div>` : ''}</td>
@@ -299,9 +304,9 @@
         <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td>
         <td class="r">${money(q.subtotal)}</td><td class="r">${money(q.total)}</td>
         <td>${canEdit(q)
-          ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}>${ST[k]}</option>`).join('')}</select>`
+          ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${k === 'won' && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${k === 'won' && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
           : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}</td>
-        <td class="nowrap">${user.role !== 'view' ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
+        <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
   }

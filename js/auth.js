@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261222g', at: '22/12/2026 14:00' };
+const APP_BUILD = { v: '20261222h', at: '22/12/2026 16:00' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -45,7 +45,7 @@ const Auth = (() => {
       <div class="brand">ใบเสนอราคา <small>APOSTROPHE L</small>${Api.useMock ? ' <span class="badge-mock">ข้อมูลจำลอง</span>' : ''}<span class="ver" title="เวอร์ชันหน้าเว็บ ${APP_BUILD.v} · ปรับปรุงล่าสุด ${APP_BUILD.at}">อัปเดต ${APP_BUILD.at}</span></div>
       <nav>${links.map(([h, t]) => `<a href="${h}" class="${page === h ? 'active' : ''}">${t}</a>`).join('')}</nav>
       <div class="me">
-        ${u.role !== 'view' ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}" title="ออกใบเสนอราคา">➕ <span class="lg">ออกใบเสนอราคา</span><span class="sm">ใบใหม่</span></a>` : ''}
+        ${!ro(u) ? `<a href="quote.html" class="btn-new${page === 'quote.html' ? ' active' : ''}" title="ออกใบเสนอราคา">➕ <span class="lg">ออกใบเสนอราคา</span><span class="sm">ใบใหม่</span></a>` : ''}
         <span class="net" id="net" title="ความไวการเชื่อมต่อกับ Google · กดเพื่อวัดใหม่"></span>
         <span class="who" title="${esc(u.name)} (${roleName(u.role, u.support)})">${u.sale_code ? `<b>${esc(u.sale_code)}</b><span class="lg"> · </span>` : ''}<span class="${u.sale_code ? 'lg' : ''}">${esc(u.name)}</span> <small>(${roleName(u.role, u.support)})</small></span>
         <button class="btn-ghost" id="btn-pw" title="เปลี่ยนรหัส"><span class="lg">เปลี่ยนรหัส</span><span class="sm">🔑</span></button>
@@ -108,8 +108,11 @@ const Auth = (() => {
     };
   }
 
-  const roleName = (r, sup) => sup && r !== 'admin' ? 'Support' : ({ admin: 'ผู้ดูแล', sales: 'เซลล์', view: 'ดูอย่างเดียว' }[r] || r);
-  return { token, setToken, user, template, save, logout, require, roleName };
+  const roleName = (r, sup) => sup && r !== 'admin' && r !== 'manager' ? 'Support' : ({ admin: 'ผู้ดูแล', sales: 'เซลล์', view: 'ดูอย่างเดียว', manager: 'Manager (อนุมัติใบ)' }[r] || r);
+  // อ่านอย่างเดียว (ไม่ออก/แก้ใบ · ไม่ลงนัด): ผู้ดู + Manager (Manager มีสิทธิ์เพิ่ม = เซ็นอนุมัติใบ)
+  function ro(u) { return !!u && (u.role === 'view' || u.role === 'manager'); }
+  const approver = u => !!u && (u.role === 'admin' || u.role === 'manager');
+  return { token, setToken, user, template, save, logout, require, roleName, ro, approver };
 })();
 
 // ---------- ป็อปอัพกลางจอ / toast ----------

@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ใบเสนอราคา">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261222g">
+<link rel="stylesheet" href="css/style.css?v=20261222h">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
@@ -24,9 +24,9 @@
   เซลล์ =ออกใบเสนอราคาและเห็นเฉพาะใบของตัวเอง · ดูอย่างเดียว = เห็นทุกใบแต่แก้ไม่ได้ · ผู้ดูแล = ทำได้ทุกอย่าง<br>
   ปิดใช้งาน = เข้าระบบไม่ได้ทันที (ข้อมูลเดิมยังอยู่ครบ)</p>
 </main>
-<script src="js/config.js?v=20261222g"></script>
-<script src="js/api.js?v=20261222g"></script>
-<script src="js/auth.js?v=20261222g"></script>
+<script src="js/config.js?v=20261222h"></script>
+<script src="js/api.js?v=20261222h"></script>
+<script src="js/auth.js?v=20261222h"></script>
 <script>
 (async function () {
   const me = Auth.require(['admin']);
@@ -60,7 +60,7 @@
       <label>Gmail (นัดหมายจะขึ้นใน Google Calendar ของคนนี้)<input id="m-email" value="${esc(u.email || '')}" placeholder="name@gmail.com" autocomplete="off"></label>
       <label>เบอร์โทร<input id="m-phone" value="${esc(u.phone || '')}"></label>
       <label class="full">ชื่อเล่นในชีต PM-INFO (คอลัมน์ Sale · หลายชื่อคั่นด้วย ,)<input id="m-nick" value="${esc(u.nickname || '')}" placeholder="เช่น หญิง หรือ พี่แป๊ะ, แป๊ะ"></label>
-      <label>บทบาท<select id="m-role">${['sales', 'view', 'admin'].map(r => `<option value="${r}"${(u.role || 'sales') === r ? ' selected' : ''}>${Auth.roleName(r)}</option>`).join('')}</select></label>
+      <label>บทบาท<select id="m-role">${['sales', 'manager', 'view', 'admin'].map(r => `<option value="${r}"${(u.role || 'sales') === r ? ' selected' : ''}>${Auth.roleName(r)}</option>`).join('')}</select></label>
       <label class="full" id="m-sup-w" style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input id="m-sup" type="checkbox" style="width:auto;margin:0"${u.support ? ' checked' : ''}> ฝ่าย Support — อ่านใบแจ้งปัญหาทั้งหมด และกด "แก้ปัญหาแล้ว" ได้</label>
       <label>${isNew ? 'รหัสผ่าน (อย่างน้อย 8 ตัว)' : 'รหัสผ่านใหม่ (ว่าง = ไม่เปลี่ยน)'}<input id="m-pw" type="text" autocomplete="off"></label>
       ${isNew ? '' : `<label class="full" style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input id="m-active" type="checkbox" style="width:auto;margin:0"${u.active ? ' checked' : ''}${u.id === me.id ? ' disabled' : ''}> ใช้งานอยู่</label>`}

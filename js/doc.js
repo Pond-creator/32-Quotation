@@ -199,8 +199,9 @@ const Doc = (() => {
           ${q.sign_on && q.sign_data ? `<img class="s-sign" src="${q.sign_data}" alt="">` : ''}
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>
-        <div class="s-col">
+        <div class="s-col s-appr">
           <div class="s-top">Approved By :</div>
+          ${q.appr === 'ok' && q.appr_sign_data ? `<img class="s-sign" src="${q.appr_sign_data}" alt="">` : ''}
           <div class="s-name">${esc(tpl.sign_manager)}</div>
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>

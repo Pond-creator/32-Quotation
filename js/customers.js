@@ -3,7 +3,7 @@
 //  เซลล์เห็นเฉพาะลูกค้าของตัวเอง (ตัดที่หลังบ้าน)
 // ============================================================
 (async function () {
-  const user = Auth.require(['admin', 'sales', 'view']);
+  const user = Auth.require(['admin', 'sales', 'view', 'manager']);
   if (!user) return;
   const $ = id => document.getElementById(id);
   const money0 = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -126,7 +126,7 @@
         <td class="nowrap">${acts(c)}</td>
         <td class="nowrap">${c.act && c.act.next ? Doc.dmy(c.act.next) + `<div class="mut">${ActForm.TYPES[c.act.nextType] || ''}</div>` : '-'}</td>
         <td class="nowrap">${c.last ? Doc.dmy(c.last) : '-'}</td>
-        <td class="nowrap">${user.role !== 'view' ? `<button class="btn btn-sm" data-plan="${i}">➕ นัด</button>` : ''}</td></tr>`).join('')}
+        <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-plan="${i}">➕ นัด</button>` : ''}</td></tr>`).join('')}
       </tbody></table>${rows.length > limit ? `<div class="empty"><button class="btn" id="b-more">แสดงเพิ่ม (เหลือ ${rows.length - limit} ราย)</button></div>` : ''}`;
     $('panel').dataset.rows = '';
     draw.show = show;
@@ -150,7 +150,7 @@
       ${A.next ? `นัดถัดไป <b>${Doc.dmy(A.next)}</b> ${ActForm.TYPES[A.nextType] || ''}` : 'ยังไม่มีนัดถัดไป'} · <a href="acts.html?q=${encodeURIComponent(c.name)}">ดูทั้งหมด</a></p>` : '<p class="mut">ยังไม่มีการบันทึก</p>');
     const canPh = (L && L.ph) || Q || (A && A.hasPh);
     if (canPh) h += `<div id="d-phs"></div>`;
-    const m = UI.modal(h + `<div class="modal-actions">${canPh ? '<button class="btn" id="d-phone" style="margin-right:auto" title="ดึงเบอร์เต็มของลูกค้ารายนี้ (ระบบบันทึกว่าใครดู)">📞 ดูเบอร์</button>' : ''}<button class="btn" id="d-close">ปิด</button>${user.role !== 'view' ? '<button class="btn btn-primary" id="d-plan">➕ เพิ่มนัด</button>' : ''}</div>`, { cls: 'wide' });
+    const m = UI.modal(h + `<div class="modal-actions">${canPh ? '<button class="btn" id="d-phone" style="margin-right:auto" title="ดึงเบอร์เต็มของลูกค้ารายนี้ (ระบบบันทึกว่าใครดู)">📞 ดูเบอร์</button>' : ''}<button class="btn" id="d-close">ปิด</button>${!Auth.ro(user) ? '<button class="btn btn-primary" id="d-plan">➕ เพิ่มนัด</button>' : ''}</div>`, { cls: 'wide' });
     m.el.querySelector('#d-close').onclick = m.close;
     const p = m.el.querySelector('#d-plan');
     if (p) p.onclick = () => { m.close(); plan(c); };

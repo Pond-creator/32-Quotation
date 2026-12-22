@@ -3,7 +3,7 @@
 //  เซลล์เห็นเฉพาะของตัวเอง (ตัดที่หลังบ้าน)
 // ============================================================
 (async function () {
-  const user = Auth.require(['admin', 'sales', 'view']);
+  const user = Auth.require(['admin', 'sales', 'view', 'manager']);
   if (!user) return;
   const $ = id => document.getElementById(id);
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -13,7 +13,7 @@
   MONTHS.forEach((m, i) => $('f-month').insertAdjacentHTML('beforeend', `<option value="${i + 1}">${m}</option>`));
   KEYS.forEach(k => $('f-type').insertAdjacentHTML('beforeend', `<option value="${k}">${T[k]}</option>`));
   if (user.role === 'sales') $('f-code').style.display = 'none';
-  if (user.role === 'view') $('b-add').style.display = 'none';
+  if (Auth.ro(user)) $('b-add').style.display = 'none';
   const qp = new URLSearchParams(location.search).get('q');
   if (qp) $('f-q').value = qp;
 

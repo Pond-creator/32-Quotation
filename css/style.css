@@ -104,7 +104,7 @@ h1, h2, h3 { margin: 0 0 10px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
 .filters select, .filters input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; }
 .filters input[type=search] { min-width: 240px; flex: 1; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .card { background: var(--card); border-radius: 12px; padding: 14px 16px; border: 1px solid var(--line); }
 .card .k { font-size: 13px; color: var(--mut); }
 .card .v { font-size: 24px; font-weight: 700; margin-top: 2px; }
@@ -360,4 +360,16 @@ body.pv-open { overflow: hidden; }
 table.grid th.st-hot { background: #e53935; color: #fff; font-weight: 700; animation: st-glow 1.6s ease-in-out infinite; }
 table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 @keyframes st-glow { 0%, 100% { box-shadow: inset 0 0 0 0 rgba(255, 193, 7, 0); } 50% { box-shadow: inset 0 0 12px 2px rgba(255, 193, 7, .85); } }
+.appr { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; vertical-align: middle; }
+.appr-wait { background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; }
+.appr-ok { background: #e8f5e9; color: #1b7a2c; border: 1px solid #81c784; }
+.appr-pre { background: #f1f3f6; color: #7a8494; border: 1px solid #d5dae2; font-weight: 400; }
+.btn-appr { background: #1e6fd9; color: #fff; border-color: #1e6fd9; font-weight: 600; }
+.btn-appr:hover { background: #165bb5; }
+.sig-use, .appr-ok-chk { display: flex !important; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+.sig-use input, .appr-ok-chk input { width: auto !important; margin: 0 !important; flex: none; transform: scale(1.25); }
+.appr-ok-chk { padding: 8px 10px; background: #e8f5e9; border: 1px solid #81c784; border-radius: 8px; }
+.btn[disabled] { opacity: .55; cursor: not-allowed; }
+.card.appr-card { cursor: pointer; border: 2px solid #ffb74d; background: #fff8ef; }
+.card.appr-card .v { color: #e65100; }
 .pv-small { color: #c62828; font-weight: 600; }

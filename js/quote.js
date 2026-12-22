@@ -5,7 +5,7 @@
 //  quote.html?copy=QT... = คัดลอกใบเดิมเป็นใบใหม่
 // ============================================================
 (async function () {
-  const user = Auth.require(['admin', 'sales', 'view']);
+  const user = Auth.require(['admin', 'sales', 'view', 'manager']);
   if (!user) return;
 
   const params = new URLSearchParams(location.search);
@@ -13,6 +13,15 @@
   const bar = document.getElementById('action-bar');
   const fileInput = document.getElementById('file-img');
   let q = null, mode = 'edit', dirty = false, customers = [], industries = [], imgTarget = -1, imgSlot = 1, mySign = null;
+  // ✅ อนุมัติโดย Manager: ใบที่รออนุมัติ → เซลล์ดูตัวอย่าง/จัดหน้าได้ แต่พิมพ์ไม่ได้ (Manager/ผู้ดูแลพิมพ์ได้)
+  const approver = Auth.approver(user);
+  const printLocked = () => !!(q && q.original_doc_no) && q.appr === 'wait' && !approver;
+  const fmtTs = v => { const d = new Date(String(v || '').replace(' ', 'T')); if (isNaN(d)) return String(v || ''); const p2 = n => String(n).padStart(2, '0');
+    return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const apprTag = () => !q.original_doc_no ? '' : q.appr === 'wait'
+    ? '<span class="appr appr-wait" title="Manager ต้องเซ็นอนุมัติก่อน ถึงพิมพ์ส่งลูกค้าได้">🟠 รอ Manager อนุมัติ</span>'
+    : q.appr === 'ok' ? `<span class="appr appr-ok" title="อนุมัติโดย ${esc(q.approved_by || '')} · ${esc(fmtTs(q.approved_at))}">🟢 อนุมัติแล้ว</span>`
+    : '<span class="appr appr-pre" title="ใบที่ออกก่อนขึ้นระบบจริง (ปี 2026) ถือว่าอนุมัติแล้ว">✓ อนุมัติก่อนขึ้นระบบจริง</span>';
   const isMine = () => !q.original_doc_no || String(q.owner_id) === String(user.id);
 
   const today = () => {
@@ -40,7 +49,7 @@
     const r = await Api.call('getQuote', { doc_no: docParam || copyParam }, { label: 'กำลังเปิดเอกสาร...' });
     if (!r.success) { await UI.alert(r.message); location.href = 'list.html'; return; }
     if (copyParam) {
-      if (user.role === 'view') { location.href = 'list.html'; return; }
+      if (Auth.ro(user)) { location.href = 'list.html'; return; }
       const src = r.quote;
       q = Object.assign(blank(), {
         customer_name: src.customer_name, address: src.address, tax_id: src.tax_id, contact: src.contact,
@@ -56,10 +65,10 @@
       q = r.quote;
       q.original_doc_no = q.doc_no;
       q.auto_no = false;
-      mode = (q.can_edit && user.role !== 'view') ? 'edit' : 'view';
+      mode = (q.can_edit && !Auth.ro(user)) ? 'edit' : 'view';
     }
   } else {
-    if (user.role === 'view') { location.href = 'list.html'; return; }
+    if (Auth.ro(user)) { location.href = 'list.html'; return; }
     q = blank();
     const saved = readDraft();
     if (saved && await UI.confirm('มีใบเสนอราคาที่กรอกค้างไว้ยังไม่ได้บันทึก\nจะกู้คืนมากรอกต่อไหม?', 'กู้คืน', 'เริ่มใบใหม่')) {
@@ -68,7 +77,7 @@
   }
 
   render();
-  if (mode === 'edit' && user.role !== 'view') {     // ข้อมูลผู้ใช้ล่าสุด (เบอร์โทร/บรรทัดผู้นำเสนอที่แอดมินเพิ่งแก้) → ใบใหม่ที่ยังไม่ได้แตะบรรทัดนี้ อัปเดตให้
+  if (mode === 'edit' && !Auth.ro(user)) {     // ข้อมูลผู้ใช้ล่าสุด (เบอร์โทร/บรรทัดผู้นำเสนอที่แอดมินเพิ่งแก้) → ใบใหม่ที่ยังไม่ได้แตะบรรทัดนี้ อัปเดตให้
     Api.call('me', {}, { silent: true }).then(r => {
       if (!r.success || !r.user) return;
       const before = sellerLine();
@@ -79,7 +88,7 @@
       }
     });
   }
-  if (mode === 'edit' && user.role !== 'view') {     // ลายเซ็นของฉัน (จำไว้ในแท็บ) · ใบใหม่ที่มีลายเซ็นแล้ว = ใส่ให้เลย
+  if ((mode === 'edit' && !Auth.ro(user)) || approver) {     // ลายเซ็นของฉัน (จำไว้ในแท็บ) · ใบใหม่ที่มีลายเซ็นแล้ว = ใส่ให้เลย · Manager ใช้เซ็นอนุมัติ
     Api.call('getSign', {}, { silent: true, cache: true }).then(r => {
       if (!r.success) return;
       mySign = r.sign || '';
@@ -104,39 +113,64 @@
     document.getElementById('mode-label').innerHTML = mode === 'view'
       ? `ดูเอกสาร <b>${esc(q.doc_no)}</b> <small>(ของ ${esc(q.owner_name || '')} · ดูและพิมพ์ได้อย่างเดียว)</small>`
       : q.original_doc_no ? `แก้ไขเอกสาร <b>${esc(q.original_doc_no)}</b>` : 'ออกใบเสนอราคาใหม่';
+    if (q.original_doc_no) document.getElementById('mode-label').insertAdjacentHTML('beforeend', ' ' + apprTag());
     document.querySelector('.legend').style.display = mode === 'edit' ? '' : 'none';
     paper.innerHTML = Doc.render(q, q.template, mode === 'edit' ? 'edit' : 'print');
     renderBar();
     renderTools();
+    decorateAppr();
     if (mode !== 'edit') return;
     paper.querySelectorAll('textarea').forEach(autoGrow);
     docNoHint();
   }
 
+  // ช่อง Approved By ในใบ: Manager กดเพื่อเซ็นอนุมัติ · เซลล์เห็น "รอ Manager อนุมัติ" (ป้ายไม่พิมพ์ลงกระดาษ)
+  function decorateAppr() {
+    const box = paper.querySelector('.s-appr');
+    if (!box || !q.original_doc_no) return;
+    if (approver) {
+      box.classList.add('can-appr');
+      box.title = q.appr === 'ok' ? 'อนุมัติแล้ว · กดเพื่อดู / ยกเลิกอนุมัติ' : 'กดเพื่อเซ็นอนุมัติใบนี้';
+      if (q.appr !== 'ok') box.insertAdjacentHTML('beforeend', '<span class="appr-hint go no-print">✍️ กดเพื่อเซ็นอนุมัติ</span>');
+      box.onclick = openApprove;
+    } else if (q.appr === 'wait') box.insertAdjacentHTML('beforeend', '<span class="appr-hint wait no-print">🟠 รอ Manager อนุมัติ</span>');
+  }
+  function apprBtn() {
+    return approver && q.original_doc_no
+      ? `<button class="btn${q.appr === 'ok' ? '' : ' btn-appr'}" id="b-appr">${q.appr === 'ok' ? '🟢 อนุมัติแล้ว' : '✍️ เซ็นอนุมัติ'}</button>` : '';
+  }
+
   function renderBar() {
     if (mode === 'view') {
+      const lk = printLocked();
       bar.innerHTML = `<a class="btn" href="list.html">← กลับหน้ารายการ</a>
-        ${user.role !== 'view' ? `<a class="btn" href="quote.html?copy=${encodeURIComponent(q.doc_no)}">📄 คัดลอกเป็นใบใหม่</a>` : ''}
+        ${!Auth.ro(user) ? `<a class="btn" href="quote.html?copy=${encodeURIComponent(q.doc_no)}">📄 คัดลอกเป็นใบใหม่</a>` : ''}
+        <div class="sp"></div>${apprBtn()}
         <button class="btn" id="b-pv">👁️ ดูตัวอย่าง</button>
-        <button class="btn btn-primary" id="b-print">🖨️ พิมพ์ / บันทึก PDF</button>`;
-      bar.querySelector('#b-print').onclick = () => printDoc(q);
+        <button class="btn btn-primary" id="b-print"${lk ? ' disabled title="ใบนี้รอ Manager เซ็นอนุมัติก่อน ถึงพิมพ์ได้"' : ''}>${lk ? '🔒 รอ Manager อนุมัติ' : '🖨️ พิมพ์ / บันทึก PDF'}</button>`;
+      bar.querySelector('#b-print').onclick = () => { if (!printLocked()) printDoc(q); };
       bar.querySelector('#b-pv').onclick = openPreview;
+      const ba = bar.querySelector('#b-appr'); if (ba) ba.onclick = openApprove;
       return;
     }
     bar.innerHTML = `
       <div class="sum">ยอดรวม <b id="bar-total">${Doc.money(Doc.calc(q, q.template).total)}</b> บาท <small>(รวม VAT)</small></div>
+      ${apprTag()}
       ${q.original_doc_no ? `<button class="btn" id="b-so" title="ลูกค้าสั่งแล้ว ใส่เลข SO เพื่อผูกยอดขายจริง">🔗 ${q.so_ref ? 'SO ' + esc(q.so_ref) : 'ใส่เลข SO ถ้าออกเลขแล้ว'}</button>` : ''}
       <div class="sp"></div>
       ${q.original_doc_no ? '' : `<button class="btn" id="b-clear">🧹 ล้างฟอร์ม</button>`}
+      ${apprBtn()}
       <button class="btn" id="b-pv" title="ดูหน้าตาก่อนพิมพ์ · พิมพ์ได้จากในนี้ · ขยับลายเซ็น / บีบหรือลบบรรทัดเงื่อนไขได้">👁️ ดูตัวอย่าง / พิมพ์</button>
       <button class="btn btn-primary btn-lg" id="b-save">✅ ยืนยันบันทึก</button>`;
     bar.querySelector('#b-save').onclick = () => save(false);
     const bso = bar.querySelector('#b-so');
     if (bso) bso.onclick = async () => {
+      if (printLocked()) { UI.alert('ใบนี้ยังรอ Manager อนุมัติ — ใส่เลข SO ได้หลังอนุมัติ'); return; }
       const r = await UI.linkSO(q.original_doc_no, q.so_ref, q.sale_code);
       if (r) { q.so_ref = r.so; q.status = r.so ? 'won' : 'open'; renderBar(); }
     };
     bar.querySelector('#b-pv').onclick = openPreview;
+    const ba = bar.querySelector('#b-appr'); if (ba) ba.onclick = openApprove;
     const c = bar.querySelector('#b-clear');
     if (c) c.onclick = async () => {
       if (!await UI.confirm('ล้างข้อมูลที่กรอกทั้งหมด แล้วเริ่มใบใหม่?', 'ล้างฟอร์ม')) return;
@@ -147,8 +181,86 @@
   async function savePrint() {
     if (dirty || !q.original_doc_no) {
       if (!await UI.confirm('ต้องบันทึกเข้าระบบก่อนพิมพ์ (จะได้เลขเอกสารจริง)\nบันทึกเลยไหม?', 'บันทึกแล้วพิมพ์')) return;
-      if (await save(true)) printDoc(q);
-    } else printDoc(q);
+      if (!(await save(true))) return;
+    }
+    if (printLocked()) { await UI.alert('บันทึกแล้ว ✓\nใบนี้ต้องรอ Manager เซ็นอนุมัติก่อน ถึงพิมพ์ส่งลูกค้าได้\n(ดูสถานะได้ที่หน้ารายการ · อนุมัติแล้วจะขึ้น 🟢)', '🟠 รอ Manager อนุมัติ'); return; }
+    printDoc(q);
+  }
+
+  // ---------------- ✍️ Manager เซ็นอนุมัติ (เซ็นบนจอ / แนบรูป / ใช้ลายเซ็นเดิม) · ยกเลิกอนุมัติได้ ----------------
+  async function openApprove() {
+    if (!approver || !q.original_doc_no) return;
+    if (dirty) { UI.alert('มีการแก้ไขที่ยังไม่บันทึก — กดบันทึกก่อน แล้วค่อยอนุมัติ'); return; }
+    const after = r => {
+      if (!r.success) { if (r.code === 'STALE') UI.alert(r.message).then(() => location.reload()); else UI.alert(r.message); return false; }
+      q = r.quote; q.original_doc_no = q.doc_no; q.auto_no = false; dirty = false; render(); return true;
+    };
+    if (q.appr === 'ok') {
+      const m = UI.modal(`<div class="done-ico">🟢</div><h3 class="center">อนุมัติแล้ว</h3>
+        <p class="center">โดย <b>${esc(q.approved_by || '')}</b> · ${esc(fmtTs(q.approved_at))}</p>
+        ${q.appr_sign_data ? `<p class="center"><img src="${q.appr_sign_data}" alt="" style="max-height:60px;max-width:70%"></p>` : ''}
+        <div class="done-actions"><button class="btn btn-primary" data-a="close">ปิด</button>
+          <button class="btn" data-a="undo" style="color:var(--bad)">↩️ ยกเลิกอนุมัติ (กลับเป็นรออนุมัติ)</button></div>`, { cls: 'modal-done' });
+      m.el.querySelector('[data-a=close]').onclick = m.close;
+      m.el.querySelector('[data-a=undo]').onclick = async () => {
+        m.close();
+        if (!(await UI.confirm(`ยกเลิกการอนุมัติใบ ${q.doc_no}?\nเซลล์จะพิมพ์ใบนี้ไม่ได้จนกว่าจะอนุมัติใหม่`, '↩️ ยกเลิกอนุมัติ'))) return;
+        if (after(await Api.call('approveQuote', { doc_no: q.doc_no, undo: true, updated_at: q.updated_at }, { label: 'กำลังยกเลิก...' }))) UI.toast('ยกเลิกอนุมัติแล้ว');
+      };
+      return;
+    }
+    const m = UI.modal(`<h3>✍️ เซ็นอนุมัติใบ ${esc(q.doc_no)}</h3>
+      <p class="hint">${esc(q.customer_name)} · ยอดรวม <b>${Doc.money(q.total)}</b> บาท · เซลล์ ${esc(q.owner_name || '')}</p>
+      ${mySign ? `<label class="chk sig-use"><input type="radio" name="sg" value="old" checked> ใช้ลายเซ็นเดิมของฉัน <img src="${mySign}" alt="" style="max-height:44px;vertical-align:middle;margin-left:8px"></label>
+      <label class="chk sig-use"><input type="radio" name="sg" value="new"> เซ็นใหม่ / แนบรูปลายเซ็น</label>` : '<p class="mut">เซ็นในกรอบด้วยเมาส์หรือนิ้ว หรือแนบรูปลายเซ็น (พื้นขาว) · ระบบจำไว้ใช้ครั้งต่อไป</p>'}
+      <div id="sig-new"${mySign ? ' style="display:none"' : ''}>
+        <canvas id="sig-c" class="sig-pad" width="600" height="220"></canvas>
+        <div class="sig-tools"><button class="btn btn-sm" id="sig-clear">🧽 ล้างกรอบ</button>
+          <button class="btn btn-sm" id="sig-up">📁 แนบรูปลายเซ็น</button><input type="file" id="sig-f" accept="image/*" style="display:none"></div>
+      </div>
+      <label class="chk appr-ok-chk" style="margin-top:12px;font-weight:600"><input type="checkbox" id="ap-ok"> ✅ ตรวจแล้ว อนุมัติใบเสนอราคานี้</label>
+      <p class="err" id="sig-err"></p>
+      <div class="modal-actions"><button class="btn" id="sig-no">ยกเลิก</button><button class="btn btn-primary" id="sig-ok" disabled>✅ อนุมัติ</button></div>`, { cls: 'wide' });
+    const $m = s => m.el.querySelector(s), err = t => $m('#sig-err').textContent = t;
+    const c = $m('#sig-c'), g = c.getContext('2d');
+    let drawn = false, last = null;
+    const clear = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); drawn = false; };
+    clear();
+    const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); last = pos(e); drawn = true; g.beginPath(); g.arc(last[0], last[1], 1.4, 0, 7); g.fillStyle = '#10204a'; g.fill(); });
+    c.addEventListener('pointermove', e => {
+      if (!last) return;
+      const p = pos(e);
+      g.strokeStyle = '#10204a'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke(); last = p;
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => c.addEventListener(t, () => last = null));
+    $m('#sig-clear').onclick = clear;
+    const fi = $m('#sig-f');
+    $m('#sig-up').onclick = () => fi.click();
+    fi.onchange = () => {
+      const file = fi.files[0]; if (!file) return;
+      const img = new Image();
+      img.onload = () => { clear(); const s = Math.min(c.width / img.width, c.height / img.height); const w = img.width * s, h = img.height * s;
+        g.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h); drawn = true; URL.revokeObjectURL(img.src); };
+      img.src = URL.createObjectURL(file);
+    };
+    const useOld = () => { const r = m.el.querySelector('input[name=sg]:checked'); return !!(r && r.value === 'old'); };
+    m.el.querySelectorAll('input[name=sg]').forEach(r => r.onchange = () => { $m('#sig-new').style.display = useOld() ? 'none' : ''; });
+    $m('#ap-ok').onchange = () => { $m('#sig-ok').disabled = !$m('#ap-ok').checked; };
+    $m('#sig-no').onclick = m.close;
+    $m('#sig-ok').onclick = async () => {
+      let image = '';
+      if (!useOld()) {
+        if (!drawn) { err('ยังไม่ได้เซ็น หรือแนบรูปลายเซ็น'); return; }
+        image = cleanSign(c);
+        if (!image) { err('ไม่พบเส้นลายเซ็นในกรอบ'); return; }
+      }
+      const r = await Api.call('approveQuote', { doc_no: q.doc_no, image, updated_at: q.updated_at }, { label: 'กำลังอนุมัติ...' });
+      if (r.success && image) { mySign = image; Api.clearCache(); }
+      m.close();
+      if (after(r)) UI.toast(`อนุมัติใบ ${q.doc_no} แล้ว ✓ เซลล์พิมพ์ได้แล้ว`);
+    };
   }
 
   // ---------------- ดูตัวอย่างก่อนพิมพ์: แบ่งหน้า A4 โดยประมาณ · ขยับลายเซ็น / บีบ / ลบบรรทัดเงื่อนไข ----------------
@@ -164,7 +276,7 @@
         <label class="chk pv-fit" title="ย่อทั้งใบให้พอดีกระดาษ A4 หน้าเดียว (ตัวหนังสือ/รูปจะเล็กลงตามสัดส่วน) · ตอนพิมพ์ใช้ตามนี้"><input type="checkbox" id="pv-fit"${q.template.fit1 ? ' checked' : ''}> 📄 บีบให้อยู่หน้าเดียว (A4)</label>
         <span class="sp"></span>
         <button class="btn" data-x>${ed ? '✏️ กลับไปแก้' : '✕ ปิด'}</button>
-        <button class="btn btn-primary" data-print>🖨️ พิมพ์</button></div>
+        <button class="btn btn-primary" data-print${!dirty && printLocked() ? ' disabled title="ใบนี้รอ Manager เซ็นอนุมัติก่อน ถึงพิมพ์ได้"' : ''}>${!dirty && printLocked() ? '🔒 รอ Manager อนุมัติ' : '🖨️ พิมพ์'}</button></div>
       ${ed ? '<p class="pv-hint">ชี้ที่บรรทัดเงื่อนไขแล้วกด <b class="pv-x">✕</b> = ลบบรรทัดนั้นออกจากใบนี้ · เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>' : '<p class="pv-hint">เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>'}
       <div class="pv-scroll"><div class="pv-paper print-like" id="pv-paper"></div></div>`;
     document.body.appendChild(ov);
@@ -185,7 +297,7 @@
     };
     const changed = () => { touch(); render(); draw(); };
     ov.querySelector('[data-x]').onclick = close;
-    ov.querySelector('[data-print]').onclick = () => { close(); ed ? savePrint() : printDoc(q); };
+    ov.querySelector('[data-print]').onclick = () => { close(); ed ? savePrint() : (printLocked() ? null : printDoc(q)); };
     ov.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
       q.template.sign_gap = Math.max(-3, Math.min(90, Doc.num(q.template.sign_gap) + Number(b.dataset.g)));
       changed();
@@ -328,7 +440,7 @@
           <input type="checkbox" id="t-novat"${noVat() ? ' checked' : ''}> 🌏 ไม่คิด VAT</label>
         ${isMine() || q.sign_data ? `<label class="chk" title="ใส่ลายเซ็นในช่อง AUTHORIZED SIGNATURE (ของเจ้าของใบเท่านั้น)">
           <input type="checkbox" id="t-sign"${q.sign_on ? ' checked' : ''}> ✍️ ใส่ลายเซ็น</label>` : ''}
-        ${isMine() && user.role !== 'view' ? `<button class="btn btn-sm" id="t-signset">${mySign ? '✍️ ลายเซ็นของฉัน' : '✍️ ตั้งลายเซ็น'}</button>` : ''}`
+        ${isMine() && !Auth.ro(user) ? `<button class="btn btn-sm" id="t-signset">${mySign ? '✍️ ลายเซ็นของฉัน' : '✍️ ตั้งลายเซ็น'}</button>` : ''}`
         : (q.template.hide_docno ? '<span class="tag">🏛️ ไม่พิมพ์เลขที่/วันที่</span> ' : '') + (noVat() ? '<span class="tag">🌏 ไม่คิด VAT</span>' : '')}
       ${q.rev_count ? `<button class="btn btn-sm" id="t-revs">🕘 แก้ไขมาแล้ว ${q.rev_count} ครั้ง</button>` : ''}`;
     const nv = el.querySelector('#t-novat');
@@ -864,8 +976,9 @@
       <div class="done-ico">✅</div>
       <h3 class="center">บันทึกเรียบร้อย</h3>
       <p class="center">เลขที่ <b>${esc(q.doc_no)}</b> · ${esc(q.customer_name)}<br>ยอดรวม <b>${Doc.money(q.total)}</b> บาท</p>
+      ${printLocked() ? '<p class="center"><span class="appr appr-wait" style="font-size:14px">🟠 ส่งให้ Manager อนุมัติแล้ว</span><br><small class="mut">Manager เซ็นอนุมัติแล้ว (ขึ้น 🟢) ถึงพิมพ์ส่งลูกค้าได้</small></p>' : ''}
       <div class="done-actions">
-        <button class="btn btn-primary btn-lg" data-a="print">🖨️ พิมพ์ใบเสนอราคา</button>
+        ${printLocked() ? '' : '<button class="btn btn-primary btn-lg" data-a="print">🖨️ พิมพ์ใบเสนอราคา</button>'}
         <button class="btn" data-a="new">➕ ออกใบใหม่</button>
         <button class="btn" data-a="list">📋 ไปหน้ารายการ</button>
         <button class="btn" data-a="stay">✏️ แก้ไขต่อ</button>

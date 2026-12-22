@@ -3,7 +3,7 @@
 //  ผู้ดูแล + ฝ่าย Support กด "แก้ปัญหา" พร้อมอธิบายวิธีแก้ได้
 // ============================================================
 (async function () {
-  const user = Auth.require(['admin', 'sales', 'view']);
+  const user = Auth.require(['admin', 'sales', 'view', 'manager']);
   if (!user) return;
   const $ = id => document.getElementById(id);
   const SIDE = { cust: '👤 ฝั่งลูกค้า', internal: '🏭 ฝั่งภายใน' };
