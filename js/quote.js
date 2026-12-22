@@ -913,7 +913,46 @@
   // เตือนก่อนออกจากหน้า เฉพาะตอนที่กรอกข้อมูลจริงแล้ว (ฟอร์มว่าง/แก้แค่ข้อความคงที่ = ไม่เตือน)
   const hasContent = () => String(q.customer_name || '').trim() ||
     q.items.some(it => String(it.description || '').trim() || it.qty || it.unit_price || it.image_data || it.image2_data);
-  window.addEventListener('beforeunload', e => {
-    if (dirty && mode === 'edit' && hasContent()) { writeDraft(); e.preventDefault(); e.returnValue = ''; }
+  let leaving = false;
+  const unsaved = () => !leaving && dirty && mode === 'edit' && hasContent();
+  window.addEventListener('beforeunload', e => {          // ปิดแท็บ/รีเฟรช = เบราว์เซอร์ถามเอง (แก้ข้อความไม่ได้)
+    if (unsaved()) { writeDraft(); e.preventDefault(); e.returnValue = ''; }
   });
+  // เผลอกดเมนู/ลิงก์อื่น/ออกจากระบบ ระหว่างกรอก → ป็อปอัพกลางจอ: บันทึกแล้วไป / ออกโดยไม่บันทึก / อยู่ทำต่อ
+  document.addEventListener('click', e => {
+    if (!unsaved() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const a = e.target.closest('a[href]'), out = e.target.closest('#btn-out');
+    let go = null;
+    if (out) go = () => Auth.logout();
+    else if (a && !a.target && !a.hasAttribute('download') && !/^(#|javascript:)/.test(a.getAttribute('href'))) {
+      const url = a.href;
+      if (url.split('#')[0] === location.href.split('#')[0]) return;
+      go = () => { location.href = url; };
+    }
+    if (!go) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    leaveAsk(go);
+  }, true);
+  function leaveAsk(go) {
+    const isNew = !q.original_doc_no;
+    const m = UI.modal(`
+      <div class="done-ico">⚠️</div>
+      <h3 class="center">ใบนี้ยังไม่ได้บันทึก</h3>
+      <p class="center">จะบันทึกก่อนออกจากหน้านี้ไหม?</p>
+      <div class="done-actions">
+        <button class="btn btn-primary btn-lg" data-a="save">💾 บันทึกแล้วไปต่อ</button>
+        <button class="btn" data-a="leave">🚪 ออกโดยไม่บันทึก</button>
+        <button class="btn" data-a="stay">✏️ อยู่ทำต่อ</button>
+      </div>
+      <p class="mut center" style="font-size:12px;margin-top:10px">${isNew ? 'ออกโดยไม่บันทึก = ระบบเก็บร่างไว้ในเครื่อง กลับมากด "ออกใบเสนอราคา" แล้วกดกู้คืนได้' : 'ออกโดยไม่บันทึก = สิ่งที่แก้รอบนี้จะหาย (ใบเดิมในระบบไม่เปลี่ยน)'}</p>`, { cls: 'modal-done' });
+    m.el.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+      const act = b.dataset.a;
+      m.close();
+      if (act === 'stay') return;
+      if (act === 'save') { if (!(await save(true))) return; }
+      else if (isNew) writeDraft();
+      else clearDraft();
+      leaving = true; go();
+    });
+  }
 })();
