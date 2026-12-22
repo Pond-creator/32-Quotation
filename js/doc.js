@@ -7,12 +7,15 @@ const Doc = (() => {
   // ความกว้างคอลัมน์ (ตาม Excel) · รูปที่ลากขยาย (img_w = % ของตาราง) → คอลัมน์รูปกว้างขึ้น DESCRIPTION แคบลงเท่ากัน ทั้งใบเส้นตรงกัน
   const BASE = [17.8, 37.9, 12.4, 13.5, 18.4], IMG_MIN = 6, IMG_MAX = 38;
   const hasImg = it => it && (it.image_data || it.image_id);
-  function imgCol(items) {
+  // ความกว้างคอลัมน์ที่เซลล์ลากเส้นแบ่งเอง (template.cols = % 5 ช่อง รวม 100) · ไม่มี = ตาม Excel
+  const baseOf = tpl => tpl && Array.isArray(tpl.cols) && tpl.cols.length === 5 && tpl.cols.every(x => Number(x) > 0) ? tpl.cols.map(Number) : BASE;
+  function imgCol(items, tpl) {
+    const b = baseOf(tpl);
     const w = Math.max(0, ...(items || []).map(it => hasImg(it) ? Number(it.img_w) || 0 : 0));
-    return Math.min(IMG_MAX + 1.6, Math.max(BASE[0], w + 1.6));
+    return Math.min(IMG_MAX + 1.6, b[0] + b[1] - 10, Math.max(b[0], w + 1.6));
   }
-  const colW = c1 => [c1, BASE[1] - (c1 - BASE[0]), BASE[2], BASE[3], BASE[4]].map(x => x.toFixed(2) + '%');
-  const cols = items => `<colgroup class="cg">${colW(imgCol(items)).map(w => `<col style="width:${w}">`).join('')}</colgroup>`;
+  const colW = (c1, tpl) => { const b = baseOf(tpl); return [c1, b[1] - (c1 - b[0]), b[2], b[3], b[4]].map(x => x.toFixed(2) + '%'); };
+  const cols = (items, tpl) => `<colgroup class="cg">${colW(imgCol(items, tpl), tpl).map(w => `<col style="width:${w}">`).join('')}</colgroup>`;
   // ความสูงแถว (row_h มม.) ที่เซลล์ลากเส้นแถวเอง: แถวเตี้ยลง → รูปที่ 1 ย่อตาม · ต่ำสุดเท่าที่ข้อความ/รูปอื่นในแถวยอม
   const img1MaxH = (it, edit) => Number(it.row_h) ? Math.max(6, Number(it.row_h) - (edit ? 16 : it.code ? 8 : 4)) : 0;
   const rowStyle = it => Number(it.row_h) ? ` style="height:${Number(it.row_h)}mm"` : '';
@@ -30,8 +33,9 @@ const Doc = (() => {
     return `${top};width:${w}%;max-height:none;height:auto;margin-left:calc((100% - ${w}%) * ${(x / 100).toFixed(4)});margin-right:0`;
   }
   // ปรับขนาดสด ๆ ตอนลาก (ไม่วาดใหม่ทั้งใบ)
-  function applyCols(root, items) {
-    const c1 = imgCol(items), w = colW(c1);
+  function applyCols(root, items, tpl) {
+    const c1 = imgCol(items, tpl), w = colW(c1, tpl), w0 = colW(imgCol([], tpl), tpl);
+    root.querySelectorAll('table.totals colgroup.cg').forEach(cg => [...cg.children].forEach((c, i) => c.style.width = w0[i]));
     root.querySelectorAll('table.items colgroup.cg').forEach(cg => [...cg.children].forEach((c, i) => c.style.width = w[i]));
     const d = root.querySelector('.doc'); if (d) d.style.setProperty('--c1i', (c1 - 1.6).toFixed(2));
     root.querySelectorAll('#items-body tr.it').forEach(tr => {
@@ -52,10 +56,17 @@ const Doc = (() => {
     return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
   }
 
+  // ส่วนลด (บาท หรือพิมพ์ "5%") หักก่อนคิด VAT · subtotal = ยอดหลังหักส่วนลด (ก่อน VAT)
+  function discOf(q, gross) {
+    const v = String(q.discount == null ? '' : q.discount).replace(/[, ]/g, '');
+    const d = /%$/.test(v) ? gross * num(v.slice(0, -1)) / 100 : num(v);
+    return r2(Math.min(gross, Math.max(0, d)));
+  }
   function calc(q, tpl) {
-    const subtotal = r2((q.items || []).reduce((s, it) => s + r2(num(it.qty) * num(it.unit_price)), 0));
+    const gross = r2((q.items || []).reduce((s, it) => s + r2(num(it.qty) * num(it.unit_price)), 0));
+    const discount = discOf(q, gross), subtotal = r2(gross - discount);
     const vat = r2(subtotal * num((tpl || {}).vat_rate == null ? 7 : tpl.vat_rate) / 100);
-    return { subtotal, vat, total: r2(subtotal + vat) };
+    return { gross, discount, subtotal, vat, total: r2(subtotal + vat) };
   }
 
   // ---------- จำนวนเงินเป็นตัวอักษร (แบบ BAHTTEXT ของ Excel) ----------
@@ -141,7 +152,7 @@ const Doc = (() => {
     const vatLbl = `Vat ${num(tpl.vat_rate == null ? 7 : tpl.vat_rate)}%`;
     const colon = (s) => s; // ค่าทางขวาใน Excel ขึ้นต้นด้วย ": "
     return `
-    <div class="doc ${mode}${tpl.compact ? ' compact' : ''}" style="--c1i:${(imgCol(items) - 1.6).toFixed(2)};--sgap:${num(tpl.sign_gap)}mm">
+    <div class="doc ${mode}${tpl.compact ? ' compact' : ''}" style="--c1i:${(imgCol(items, tpl) - 1.6).toFixed(2)};--sgap:${num(tpl.sign_gap)}mm">
       <div class="doc-head">
         <div class="h-company">${fixed(mode, tpl.company, 'company')}</div>
         <div class="h-line">${fixed(mode, tpl.address, 'address')}</div>
@@ -163,16 +174,20 @@ const Doc = (() => {
             <th>PAYMENT/การชำระเงิน</th><td>${field(mode, q, 'payment', { prefix: ': ' })}</td></tr>
         <tr><th>E-MAIL/อีเมล์</th><td colspan="2">${field(mode, q, 'email')}</td><th></th><td></td></tr>
       </tbody></table>
-      <table class="items">${cols(items)}
+      <table class="items">${cols(items, tpl)}
         <thead>
-          <tr><th rowspan="2">PRODUCT CODE</th><th rowspan="2">DESCRIPTION</th><th>QUANTITY</th><th>UNIT PRICE</th><th>AMOUNT</th></tr>
+          <tr>${['PRODUCT CODE', 'DESCRIPTION', 'QUANTITY', 'UNIT PRICE', 'AMOUNT'].map((h, k) => `<th${k < 2 ? ' rowspan="2"' : ''}>${h}${mode === 'edit' && k < 4 ? `<span class="col-rs no-print" data-c="${k}" title="ลากซ้าย/ขวา = ปรับความกว้างคอลัมน์ · ดับเบิลคลิก = กลับเป็นค่าเดิมทั้งตาราง"></span>` : ''}</th>`).join('')}</tr>
           <tr><th>(PCS)</th><th>(THB)</th><th>(THB)</th></tr>
         </thead>
         <tbody id="items-body">${items.map((it, i) => itemRow(mode, it, i)).join('')}</tbody>
       </table>
       ${mode === 'edit' ? '<div class="add-row no-print"><button class="btn" id="btn-add-row">➕ เพิ่มรายการสินค้า</button></div>' : ''}
-      <table class="totals">${cols([])}<tbody>
-        <tr><td colspan="3" class="blank"></td><th>Total</th><td class="c-num" id="t-sub">${money(t.subtotal)}</td></tr>
+      <table class="totals">${cols([], tpl)}<tbody>
+        <tr><td colspan="3" class="blank"></td><th>Total</th><td class="c-num" id="t-sub">${money(t.gross)}</td></tr>
+        ${mode === 'edit' ? `<tr><td colspan="3" class="blank"></td><th>Discount</th><td class="c-num"><input class="f num" data-k="discount" inputmode="decimal" value="${esc(q.discount == null || q.discount === 0 ? '' : q.discount)}" placeholder="0 หรือ 5%" title="ส่วนลด: ใส่เป็นบาท หรือพิมพ์ % เช่น 5%"></td></tr>
+        <tr class="disc-net"${t.discount ? '' : ' style="display:none"'}><td colspan="3" class="blank"></td><th>After Discount</th><td class="c-num" id="t-net">${money(t.subtotal)}</td></tr>`
+        : t.discount ? `<tr><td colspan="3" class="blank"></td><th>Discount</th><td class="c-num">${money(t.discount)}</td></tr>
+        <tr><td colspan="3" class="blank"></td><th>After Discount</th><td class="c-num">${money(t.subtotal)}</td></tr>` : ''}
         <tr><td colspan="3" class="blank"></td><th>${vatLbl}</th><td class="c-num" id="t-vat">${money(t.vat)}</td></tr>
         <tr><th class="words-lbl">จำนวน</th><td colspan="2" class="words" id="t-words">${bahtText(t.total)}</td><th>Total Balance</th><td class="c-num" id="t-total">${money(t.total)}</td></tr>
       </tbody></table>
@@ -186,17 +201,17 @@ const Doc = (() => {
           <div class="s-bot">CUSTOMER SIGNATURE</div>
         </div>
         <div class="s-col s-mid">
-          <div class="s-top">${fixed(mode, tpl.sign_company, 'sign_company')}</div>
+          <div class="s-top">${esc(tpl.sign_company)}</div>
           ${q.sign_on && q.sign_data ? `<img class="s-sign" src="${q.sign_data}" alt="">` : ''}
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>
         <div class="s-col">
           <div class="s-top">Approved By :</div>
-          <div class="s-name">${fixed(mode, tpl.sign_manager, 'sign_manager')}</div>
+          <div class="s-name">${esc(tpl.sign_manager)}</div>
           <div class="s-bot">AUTHORIZED SIGNATURE</div>
         </div>
       </div>
-      <div class="doc-foot"><img class="logo" src="img/logo.png" alt="">${fixed(mode, tpl.footer, 'footer')}</div>
+      <div class="doc-foot"><img class="logo" src="img/logo.png" alt=""><span>${esc(tpl.footer)}</span></div>
     </div>`;
   }
 
@@ -208,5 +223,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, img2Css, img1MaxH, calc, bahtText, money, price, num, dmy, applyCols, IMG_MIN, IMG_MAX };
+  return { render, itemRow, pageFooter, img2Css, img1MaxH, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
 })();

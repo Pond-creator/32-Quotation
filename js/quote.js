@@ -44,7 +44,7 @@
       const src = r.quote;
       q = Object.assign(blank(), {
         customer_name: src.customer_name, address: src.address, tax_id: src.tax_id, contact: src.contact,
-        tel: src.tel, email: src.email, industry: src.industry || '', shipped_from: src.shipped_from, payment: src.payment,
+        tel: src.tel, email: src.email, industry: src.industry || '', shipped_from: src.shipped_from, payment: src.payment, discount: src.discount || '',
         items: src.items.map(it => ({ code: it.code, description: it.description, qty: it.qty, unit_price: it.unit_price,
                                        image_id: it.image_id, image_data: it.image_data, img_w: it.img_w,
                                        image2_id: it.image2_id, image2_data: it.image2_data, img2_w: it.img2_w, img2_x: it.img2_x, img2_y: it.img2_y, row_h: it.row_h })),
@@ -428,7 +428,9 @@
 
   function refreshTotals() {
     const t = Doc.calc(q, q.template);
-    paper.querySelector('#t-sub').textContent = Doc.money(t.subtotal);
+    paper.querySelector('#t-sub').textContent = Doc.money(t.gross);
+    const net = paper.querySelector('#t-net');
+    if (net) { net.textContent = Doc.money(t.subtotal); net.closest('tr').style.display = t.discount ? '' : 'none'; }
     paper.querySelector('#t-vat').textContent = Doc.money(t.vat);
     paper.querySelector('#t-total').textContent = Doc.money(t.total);
     paper.querySelector('#t-words').textContent = Doc.bahtText(t.total);
@@ -439,7 +441,7 @@
   function rerenderItems() {
     const body = paper.querySelector('#items-body');
     body.innerHTML = q.items.map((it, i) => Doc.itemRow('edit', it, i)).join('');
-    Doc.applyCols(paper, q.items);
+    Doc.applyCols(paper, q.items, q.template);
     body.querySelectorAll('textarea').forEach(autoGrow);
     refreshTotals();
   }
@@ -489,6 +491,7 @@
     } else if (el.dataset.k) {
       q[el.dataset.k] = el.value;
       if (el.dataset.k === 'doc_no') { q.auto_no = false; docNoHint(); }
+      if (el.dataset.k === 'discount') refreshTotals();
     } else if (el.dataset.ik) {
       const i = +el.closest('tr').dataset.i;
       q.items[i][el.dataset.ik] = el.value;
@@ -510,7 +513,11 @@
       else { el.value = Doc.dmy(q.doc_date); if (q.auto_no) peekNo(); }
     }
     if (el.dataset.k === 'customer_name') fillCustomer(el.value);
-    if (el.classList.contains('num')) {              // จัดรูปตัวเลข: ตัด , และช่องว่าง
+    if (el.dataset.k === 'discount' && /%\s*$/.test(el.value)) {     // ส่วนลดเป็น % → ตรวจแค่ตัวเลขข้างหน้า
+      const v = el.value.replace(/[, ]/g, '');
+      el.classList.toggle('bad', isNaN(Number(v.slice(0, -1))));
+      if (!el.classList.contains('bad')) { el.value = v; q.discount = v; refreshTotals(); }
+    } else if (el.classList.contains('num')) {              // จัดรูปตัวเลข: ตัด , และช่องว่าง
       const v = el.value.replace(/[, ]/g, '');
       if (v && isNaN(Number(v))) { el.classList.add('bad'); UI.toast('กรอกเป็นตัวเลข'); }
       else { el.classList.remove('bad'); el.value = v; }
@@ -582,7 +589,7 @@
       e.stopPropagation();
       if (t.closest('.img-drop2')) ['image2_data', 'image2_id', 'img2_w', 'img2_x', 'img2_y'].forEach(k => delete q.items[i][k]);
       else { delete q.items[i].image_data; delete q.items[i].image_id; delete q.items[i].img_w; }
-      rerenderItems(); Doc.applyCols(paper, q.items); touch();
+      rerenderItems(); Doc.applyCols(paper, q.items, q.template); touch();
     } else if (t.closest('.img-rs')) {
       return;                                    // ปุ่มลากปรับขนาด ไม่ใช่เปิดเลือกรูป
     } else if (t.closest('.img-drop')) {
@@ -603,12 +610,50 @@
     h.setPointerCapture(e.pointerId);
     const move = ev => {
       it.img_w = Math.round(Math.min(Doc.IMG_MAX, Math.max(Doc.IMG_MIN, start + (ev.clientX - x0) / W * 100)) * 10) / 10;
-      Doc.applyCols(paper, q.items);
+      Doc.applyCols(paper, q.items, q.template);
       paper.querySelectorAll('textarea').forEach(autoGrow);
     };
     const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); box.classList.remove('rs-on'); touch(); };
     h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
   });
+  // เส้นแบ่งคอลัมน์ (หัวตาราง): ลากซ้าย/ขวา = ความกว้าง · ขอบซ้าย/ขวาสุดตรึงไว้ · แคบสุด = หัวข้อคอลัมน์ยังอ่านได้ครบ
+  function colMins(W) {
+    const g = document.createElement('canvas').getContext('2d'), mins = [0, 0, 0, 0, 0];
+    const fit = (k, el, txt) => { g.font = getComputedStyle(el).font; mins[k] = Math.max(mins[k], g.measureText(txt).width + 14); };
+    paper.querySelectorAll('table.items thead tr:first-child th').forEach((th, k) => fit(k, th, th.childNodes[0].textContent));
+    paper.querySelectorAll('table.totals th:not(.words-lbl)').forEach(th => fit(3, th, th.textContent));
+    paper.querySelectorAll('table.totals td.c-num[id]').forEach(td => fit(4, td, td.textContent));
+    paper.querySelectorAll('#items-body .amt').forEach(td => fit(4, td, td.textContent));
+    return mins.map(px => px / W * 100);
+  }
+  paper.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.col-rs');
+    if (!h || mode !== 'edit') return;
+    e.preventDefault(); e.stopPropagation();
+    const k = +h.dataset.c, W = paper.querySelector('table.items').getBoundingClientRect().width;
+    const b0 = Doc.baseOf(q.template).slice(), mins = colMins(W);
+    const extra = Doc.imgCol(q.items, q.template) - b0[0];    // รูปที่ขยายไว้กินที่ช่อง DESCRIPTION อยู่
+    if (k <= 1) mins[1] += extra;
+    const x0 = e.clientX;
+    h.setPointerCapture(e.pointerId); h.classList.add('on');
+    const move = ev => {
+      const d = (ev.clientX - x0) / W * 100, sum = b0[k] + b0[k + 1];
+      let a = Math.min(sum - mins[k + 1], Math.max(mins[k], b0[k] + d));
+      if (a < mins[k]) a = mins[k];
+      const nb = b0.slice(); nb[k] = Math.round(a * 10) / 10; nb[k + 1] = Math.round((sum - nb[k]) * 10) / 10;
+      q.template.cols = nb;
+      Doc.applyCols(paper, q.items, q.template);
+      paper.querySelectorAll('textarea').forEach(autoGrow);
+    };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); h.classList.remove('on'); touch(); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  });
+  paper.addEventListener('dblclick', e => {
+    if (!e.target.closest('.col-rs') || mode !== 'edit') return;
+    delete q.template.cols; Doc.applyCols(paper, q.items, q.template); paper.querySelectorAll('textarea').forEach(autoGrow); touch();
+    UI.toast('ความกว้างคอลัมน์กลับเป็นแบบเดิม');
+  });
+
   // เส้นแถวสินค้า: ลากขึ้น/ลง = ความสูงแถว (row_h มม.) · แถวเตี้ยลง → รูปที่ 1 ย่อตาม · ดับเบิลคลิก = พอดีอัตโนมัติ
   function applyRowH(tr, it) {
     tr.style.height = Number(it.row_h) ? it.row_h + 'mm' : '';
@@ -684,7 +729,7 @@
       UI.toast('รูปที่ 2 กลับเป็นขนาด/ตำแหน่งปกติ'); return;
     }
     delete q.items[+h.closest('tr.it').dataset.i].img_w;
-    Doc.applyCols(paper, q.items); paper.querySelectorAll('textarea').forEach(autoGrow); touch();
+    Doc.applyCols(paper, q.items, q.template); paper.querySelectorAll('textarea').forEach(autoGrow); touch();
     UI.toast('รูปกลับเป็นขนาดปกติ');
   });
 
@@ -757,6 +802,7 @@
     const payload = clone(q);
     payload.items = items.map(it => Object.assign({}, it, it.image_id ? { image_data: undefined } : {}, it.image2_id ? { image2_data: undefined } : {}));
     delete payload.sign_data; payload.sign_on = !!q.sign_on;
+    payload.discount = Doc.calc(q, q.template).discount;          // ส่วนลดเก็บเป็นบาทเสมอ (พิมพ์ % ก็แปลงให้)
     const r = await Api.call('saveQuote', { quote: payload }, { label: 'กำลังบันทึก...', keepOnAuthFail: true });
     if (!r.success) {
       if (r.code === 'AUTH') { await UI.alert('หมดเวลาเข้าระบบ — ข้อมูลที่กรอกเก็บไว้ในเครื่องแล้ว\nเข้าระบบใหม่แล้วกดกู้คืนได้'); writeDraft(); Auth.logout(true); return false; }
