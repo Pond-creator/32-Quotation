@@ -101,18 +101,18 @@
     const fo = $('f-owner'), keep = fo.value;
     fo.innerHTML = '<option value="">เซลล์ทุกคน</option>' + owners.map(o => `<option>${esc(o)}</option>`).join('');
     fo.value = owners.includes(keep) ? keep : '';
-    const inds = [...new Set(all.map(q => q.industry).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+    const inds = [...new Set(all.map(q => q.industry).filter(Boolean))].sort((a, b) => ((Doc.IND.indexOf(a) + 1 || 99) - (Doc.IND.indexOf(b) + 1 || 99)) || a.localeCompare(b, 'th'));
     const fi = $('f-ind'), keepI = fi.value;
     fi.innerHTML = '<option value="">ทุกประเภทธุรกิจ</option>' + inds.map(o => `<option>${esc(o)}</option>`).join('') + '<option value="-">(ยังไม่ระบุ)</option>';
     fi.value = inds.includes(keepI) || keepI === '-' ? keepI : '';
     draw();
   }
 
-  function filtered() {
-    const m = $('f-month').value, o = $('f-owner').value, s = $('f-status').value, ind = $('f-ind').value;
+  function filtered(anyStatus) {
+    const m = $('f-month').value, o = $('f-owner').value, s = anyStatus ? '' : $('f-status').value, ind = $('f-ind').value;
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter(q => {
-      if (s === 'appr' ? (q.appr !== 'wait' || q.status === 'cancel') : s ? q.status !== s : q.status === 'cancel') return false;
+      if (s === 'appr' || s === 'approk' ? (q.appr !== (s === 'appr' ? 'wait' : 'ok') || q.status === 'cancel') : s ? q.status !== s : q.status === 'cancel') return false;
       if (m && Number(String(q.doc_date).slice(5, 7)) !== Number(m)) return false;
       if (o && q.owner_name !== o) return false;
       if (ind && (q.industry || '-') !== ind) return false;
@@ -131,18 +131,21 @@
     const won = rows.filter(q => q.status === 'won'), lost = rows.filter(q => q.status === 'lost');
     const decided = won.length + lost.length;
     const custs = new Set(rows.map(q => (q.tax_id || q.customer_name).trim()));
-    const waitN = all.filter(q => q.appr === 'wait' && q.status !== 'cancel').length;
-    const okN = rows.filter(q => q.appr === 'ok').length, preN = rows.filter(q => q.appr === 'pre').length;
+    // ตัวเลขอนุมัติ: ตามปี/เดือน/เซลล์ที่เลือก แต่ไม่ขึ้นกับช่องสถานะ → กดกรองแล้วเลขไม่เปลี่ยน
+    const base = filtered(true), fs = $('f-status').value;
+    const waitN = base.filter(q => q.appr === 'wait').length, okN = base.filter(q => q.appr === 'ok').length, preN = base.filter(q => q.appr === 'pre').length;
+    const on = k => fs === k ? ' on' : '';
     const revN = rows.reduce((t, q) => t + (Number(q.rev_no) || 0), 0), draftN = rows.reduce((t, q) => t + (Number(q.draft_count) || 0), 0);
     $('cards').innerHTML = `
-      <div class="card" title="ใบที่แก้หลังจบงาน (rev) นับเป็นฉบับเพิ่ม"><div class="k">ใบเสนอราคา</div><div class="v">${rows.length.toLocaleString()} ใบ</div><div class="s">รวม rev ${(rows.length + revN).toLocaleString()} ฉบับ · ${custs.size} ลูกค้า</div></div>
+      <div class="card pick" data-f="" title="กดเพื่อดูทุกใบ · ใบที่แก้หลังจบงาน (rev) นับเป็นฉบับเพิ่ม"><div class="k">ใบเสนอราคา${fs ? ' <b class="back">↩ ดูทั้งหมด</b>' : ''}</div><div class="v">${rows.length.toLocaleString()} ใบ</div><div class="s">รวม rev ${(rows.length + revN).toLocaleString()} ฉบับ · ${custs.size} ลูกค้า</div></div>
       <div class="card" title="จำนวนครั้งที่เซลล์แก้ไขใบระหว่างรอ Manager อนุมัติ"><div class="k">📝 ดราฟต์</div><div class="v">${draftN.toLocaleString()} ครั้ง</div><div class="s">แก้ก่อน Manager อนุมัติ</div></div>
       <div class="card"><div class="k">มูลค่าที่เสนอ (ก่อน VAT)</div><div class="v">${money0(sum(rows, 'subtotal'))}</div><div class="s">รวม VAT ${money0(sum(rows, 'total'))} บาท</div></div>
-      <div class="card"><div class="k">ได้งาน</div><div class="v" style="color:var(--ok)">${money0(sum(won, 'subtotal'))}</div><div class="s">${won.length} ใบ (ก่อน VAT)</div></div>
-      <div class="card${waitN ? ' appr-card' : ''}" id="c-appr" title="กดเพื่อดูเฉพาะใบที่รอ Manager อนุมัติ"><div class="k">🟠 รออนุมัติ · 🟢 อนุมัติแล้ว</div><div class="v">${waitN} <small class="mut">/</small> <span style="color:var(--ok)">${okN}</span></div><div class="s">${waitN ? (Auth.approver(user) ? 'กดดูใบที่รอ แล้วเปิดเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้') : 'ไม่มีใบค้างอนุมัติ'}${preN ? ` · ก่อนขึ้นระบบ ${preN}` : ''}</div></div>
+      <div class="card pick${on('won')}" data-f="won" title="กดเพื่อดูเฉพาะใบที่ได้งาน · กดซ้ำ = ดูทั้งหมด"><div class="k">ได้งาน</div><div class="v" style="color:var(--ok)">${money0(sum(won, 'subtotal'))}</div><div class="s">${won.length} ใบ (ก่อน VAT)</div></div>
+      <div class="card${waitN ? ' appr-card' : ''}" title="กดตัวเลขเพื่อดูเฉพาะกลุ่ม · กดซ้ำ = ดูทั้งหมด"><div class="k">🟠 รออนุมัติ · 🟢 อนุมัติแล้ว</div><div class="v"><button class="num-pick${on('appr')}" data-f="appr" title="ดูใบที่รออนุมัติ">${waitN}</button> <small class="mut">/</small> <button class="num-pick ok${on('approk')}" data-f="approk" title="ดูใบที่อนุมัติแล้ว">${okN}</button></div><div class="s">${waitN ? (Auth.approver(user) ? 'กดดูใบที่รอ แล้วเปิดเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้') : 'ไม่มีใบค้างอนุมัติ'}${preN ? ` · ก่อนขึ้นระบบ ${preN}` : ''}</div></div>
       <div class="card"><div class="k">อัตราได้งาน</div><div class="v">${decided ? Math.round(won.length * 100 / decided) + '%' : '-'}</div><div class="s">จากที่ทราบผลแล้ว ${decided} ใบ · รอผล ${rows.filter(q => q.status === 'open').length}</div></div>`;
 
-    const ca = $('c-appr'); if (ca) ca.onclick = () => { $('f-status').value = 'appr'; $('f-month').value = ''; setTab('list'); };
+    // การ์ด = ปุ่มกรอง: กดเลือก · กดซ้ำหรือกด "ใบเสนอราคา" = กลับมาดูทั้งหมด
+    $('cards').querySelectorAll('[data-f]').forEach(c => c.onclick = () => { const k = c.dataset.f; $('f-status').value = k === fs ? '' : k; setTab('list'); });
     if (tab === 'list') drawList(rows);
     if (tab === 'cust') drawGroup(rows, q => (q.tax_id || q.customer_name).trim(), 'ลูกค้า', q => q.customer_name, true);
     if (tab === 'sales') drawGroup(rows, q => q.owner_name, 'เซลล์', q => q.owner_name, false);

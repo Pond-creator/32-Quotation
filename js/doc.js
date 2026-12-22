@@ -93,6 +93,9 @@ const Doc = (() => {
   }
 
   // ---------- ช่องกรอก / ข้อความแก้ได้ ----------
+  // ประเภทธุรกิจลูกค้า 10 หมวด · ต้องตรงกับ IND10 ใน gas/Code.gs
+  const IND = ['ราชการ / รัฐวิสาหกิจ', 'ทหาร / ตำรวจ', 'การศึกษา', 'โรงพยาบาล / สุขภาพ', 'โรงงาน / การผลิต',
+    'ธนาคาร / การเงิน / ประกัน', 'การบิน / ขนส่ง / โรงแรม', 'ค้าขาย / ห้างร้าน', 'ก่อสร้าง / อสังหา / พลังงาน', 'บริการ / อื่นๆ'];
   function field(mode, q, k, opts = {}) {
     const v = q[k] == null ? '' : q[k];
     if (mode !== 'edit') return `<span class="v ${opts.cls || ''}">${opts.prefix || ''}${esc(opts.show ? opts.show(v) : v)}</span>`;
@@ -160,7 +163,7 @@ const Doc = (() => {
         <tr><th>ADDRESS/ ที่อยู่</th><td colspan="2" class="addr">${field(mode, q, 'address', { area: true, rows: 2, cls: 'pre' })}</td>
             <th>DATE/วันที่</th><td>${hideNo ? ': ' : field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
         <tr><th>TAX ID/เลขประจำตัวผู้เสียภาษี</th><td colspan="2">${field(mode, q, 'tax_id', { ph: '13 หลัก' })}</td>${mode === 'edit'
-          ? `<th class="ind-lbl">ประเภทธุรกิจลูกค้า <b>*</b><small>ไม่พิมพ์ลงใบ</small></th><td>${field(mode, q, 'industry', { list: 'dl-industry', ph: 'เลือก หรือพิมพ์เอง', cls: 'ind' })}</td>`
+          ? `<th class="ind-lbl">ประเภทธุรกิจลูกค้า <b>*</b><small>ไม่พิมพ์ลงใบ</small></th><td><select class="f ind" data-k="industry"><option value="">${q.industry && !IND.includes(q.industry) ? `เลือกหมวดใหม่ (เดิม: ${esc(q.industry)})` : 'เลือกประเภท'}</option>${IND.map(x => `<option${x === q.industry ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></td>`
           : '<th></th><td></td>'}</tr>
         <tr><th>CONTACT/ผู้ติดต่อ</th><td colspan="2">${field(mode, q, 'contact')}</td>
             <th>SHIPPED FROM/ ส่งจาก</th><td>${field(mode, q, 'shipped_from', { prefix: ': ' })}</td></tr>
@@ -247,5 +250,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { render, itemRow, pageFooter, fitOne, docLabel, revTxt, stamp, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
+  return { IND, render, itemRow, pageFooter, fitOne, docLabel, revTxt, stamp, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
 })();

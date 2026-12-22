@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ใบเสนอราคา">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261222k">
+<link rel="stylesheet" href="css/style.css?v=20261222l">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
@@ -24,15 +24,16 @@
     <b>🟢 ดึงสด</b> = อ่านจากไฟล์ต้นทางอัตโนมัติทุก 4 ชม. · ต้นทางแก้อะไร หน้าเราตามเอง<br>
     ซิงค์ทุกครั้งระบบตรวจว่าตรงต้นทางครบทุกช่องก่อนใช้ · ไม่ผ่าน = ใช้ข้อมูลเดิมต่อ ไม่มีอะไรเสีย · ไฟล์ต้นทางถูกอ่านอย่างเดียว ไม่ถูกแก้</p>
   <div id="box"></div>
-  <h3 style="margin:28px 0 6px">🏭 เติมประเภทธุรกิจให้ใบเก่า</h3>
-  <p class="mut" style="color:var(--mut);font-size:14px;margin:0 0 8px">เติมเฉพาะใบที่<b>ชัวร์</b>: ชื่อลูกค้าตรงกัน และข้อมูลบอกประเภทเดียว (จากใบอื่นของลูกค้าเดียวกันที่เซลล์เลือกไว้ หรือคอลัมน์ประเภทธุรกิจใน PM-INFO)<br>
+  <h3 style="margin:28px 0 6px">🏭 จัดใบเก่าเข้าประเภทธุรกิจ 10 หมวด</h3>
+  <p class="mut" style="color:var(--mut);font-size:14px;margin:0 0 8px"><b>ขั้น 1</b> ชื่อประเภทแบบเดิม → เลือกหมวดใหม่ (ระบบเสนอให้เฉพาะที่ชัด · ชื่อเดิมเก็บไว้ไม่หาย)<br>
+    <b>ขั้น 2</b> ใบที่ยังว่าง → เติมเฉพาะใบที่<b>ชัวร์</b>: ชื่อลูกค้าตรงกัน และข้อมูลบอกประเภทเดียว (จากใบอื่นของลูกค้าเดียวกันที่เซลล์เลือกไว้ หรือคอลัมน์ประเภทธุรกิจใน PM-INFO)<br>
     ขัดกัน / ไม่พบ = ไม่เติม · ไม่ทับช่องที่เซลล์เลือกเองแล้ว · ดูรายการก่อนทุกครั้ง แล้วค่อยกดยืนยัน</p>
-  <button class="btn" id="b-ind">🔍 ดูรายการที่จะเติม</button>
+  <button class="btn" id="b-ind">🔍 ดูรายการก่อนจัดหมวด</button>
   <div id="ind-box" style="margin-top:10px"></div>
 </main>
-<script src="js/config.js?v=20261222k"></script>
-<script src="js/api.js?v=20261222k"></script>
-<script src="js/auth.js?v=20261222k"></script>
+<script src="js/config.js?v=20261222l"></script>
+<script src="js/api.js?v=20261222l"></script>
+<script src="js/auth.js?v=20261222l"></script>
 <script>
 (async function () {
   const me = Auth.require(['admin']);
@@ -85,10 +86,12 @@
   document.getElementById('b-ind').onclick = async () => {
     const r = await Api.call('indFillPreview', {}, { label: 'กำลังจับคู่ลูกค้ากับ PM-INFO...' });
     if (!r.success) { indBox.innerHTML = `<p style="color:var(--bad)">❌ ${esc(r.message)}</p>`; return; }
-    if (!r.total) { indBox.innerHTML = '<p style="color:var(--ok);font-weight:600">✅ ทุกใบมีประเภทธุรกิจครบแล้ว</p>'; return; }
+    if (!r.cats) { indBox.innerHTML = '<p style="color:var(--bad)">ต้อง Deploy Code.gs เวอร์ชันใหม่ (v29) ก่อน</p>'; return; }
+    if (r.old.length) { drawOld(r); return; }
+    if (!r.total) { indBox.innerHTML = '<p style="color:var(--ok);font-weight:600">✅ ทุกใบอยู่ใน 10 หมวดครบแล้ว</p>'; return; }
     const whyTxt = Object.entries(r.why).map(([k, v]) => `${esc(k)} ${v} ใบ`).join(' · ');
     indBox.innerHTML = `
-      <p style="margin:4px 0"><b>ใบที่ยังไม่มีประเภท ${r.total} ใบ</b> → <b style="color:var(--ok)">เติมได้ชัวร์ ${r.match.length} ใบ</b> · ไม่เติม ${r.skip} ใบ <span class="mut">(${whyTxt || '-'})</span></p>
+      <p style="margin:4px 0"><b>ขั้น 2 · ใบที่ยังไม่มีประเภท ${r.total} ใบ</b> → <b style="color:var(--ok)">เติมได้ชัวร์ ${r.match.length} ใบ</b> · ไม่เติม ${r.skip} ใบ <span class="mut">(${whyTxt || '-'})</span></p>
       ${r.match.length ? `<button class="btn btn-primary" id="b-ind-ok">✅ ยืนยันเติม ${r.match.length} ใบนี้</button>
       <div class="panel" style="border-top:1px solid var(--line);border-radius:12px;margin-top:10px;max-height:460px;overflow:auto">
         <table class="grid"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>เซลล์</th><th>ประเภทที่จะเติม</th><th>มาจาก</th></tr></thead><tbody>
@@ -105,6 +108,28 @@
       UI.toast(x.success ? 'เติมเรียบร้อย ✓' : 'ไม่สำเร็จ');
     };
   };
+
+  // ขั้น 1: ชื่อประเภทเดิม → หมวดใหม่ · ช่องที่ไม่เลือก = คงชื่อเดิมไว้ก่อน
+  function drawOld(r) {
+    const opt = g => `<option value="">— ยังไม่เปลี่ยน —</option>` + r.cats.map(c => `<option${c === g ? ' selected' : ''}>${esc(c)}</option>`).join('');
+    indBox.innerHTML = `
+      <p style="margin:4px 0"><b>ขั้น 1 · ชื่อประเภทแบบเดิม ${r.old.length} ชื่อ</b> → ระบบเสนอหมวดให้ <b style="color:var(--ok)">${r.old.filter(o => o.guess).length} ชื่อ</b> · ไม่ชัด <b style="color:var(--warn)">${r.old.filter(o => !o.guess).length} ชื่อ</b> ให้เลือกเอง</p>
+      <button class="btn btn-primary" id="b-conv">✅ ยืนยันจัดเข้าหมวด</button>
+      <div class="panel" style="border-top:1px solid var(--line);border-radius:12px;margin-top:10px;max-height:460px;overflow:auto">
+        <table class="grid"><thead><tr><th>ชื่อเดิม</th><th class="r">ใบ</th><th>หมวดใหม่</th><th>ตัวอย่างลูกค้า</th></tr></thead><tbody>
+        ${r.old.map((o, i) => `<tr${o.guess ? '' : ' style="background:#fff8ef"'}><td><b>${esc(o.name)}</b></td><td class="r">${o.n}</td><td><select data-old="${i}">${opt(o.guess)}</select></td><td class="mut">${esc(o.ex.join(' · '))}</td></tr>`).join('')}
+        </tbody></table></div>`;
+    document.getElementById('b-conv').onclick = async () => {
+      const pairs = [...indBox.querySelectorAll('select[data-old]')].filter(s => s.value).map(s => ({ from: r.old[+s.dataset.old].name, to: s.value, n: r.old[+s.dataset.old].n }));
+      if (!pairs.length) return UI.alert('ยังไม่ได้เลือกหมวดให้ชื่อไหนเลย');
+      const n = pairs.reduce((t, p) => t + p.n, 0), left = r.old.length - pairs.length;
+      if (!(await UI.confirm(`จัด ${pairs.length} ชื่อ (${n} ใบ) เข้าหมวดใหม่?\nชื่อเดิมเก็บไว้ในชีต ไม่หาย${left ? `\nอีก ${left} ชื่อที่ไม่ได้เลือก จะคงเดิมไว้ก่อน` : ''}`, '✅ จัดเข้าหมวด'))) return;
+      const x = await Api.call('indConvert', { pairs }, { label: 'กำลังจัดเข้าหมวด...' });
+      if (!x.success) return UI.alert(x.message);
+      UI.toast(x.message);
+      document.getElementById('b-ind').click();
+    };
+  }
 
   document.getElementById('b-reload').onclick = () => { last = {}; load(true); };
   load();

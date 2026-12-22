@@ -12,7 +12,7 @@
   const paper = document.getElementById('paper');
   const bar = document.getElementById('action-bar');
   const fileInput = document.getElementById('file-img');
-  let q = null, mode = 'edit', dirty = false, customers = [], industries = [], imgTarget = -1, imgSlot = 1, mySign = null;
+  let q = null, mode = 'edit', dirty = false, customers = [], imgTarget = -1, imgSlot = 1, mySign = null;
   // ✅ อนุมัติโดย Manager: ใบที่รออนุมัติ → เซลล์ดูตัวอย่าง/จัดหน้าได้ แต่พิมพ์ไม่ได้ (Manager/ผู้ดูแลพิมพ์ได้)
   const approver = Auth.approver(user);
   const printLocked = () => !!(q && q.original_doc_no) && q.appr === 'wait' && !approver;
@@ -104,8 +104,6 @@
       customers = r.customers;
       document.getElementById('dl-customers').innerHTML =
         customers.map(c => `<option value="${esc(c.customer_name)}">${esc(c.tax_id || '')}</option>`).join('');
-      industries = r.industries || [];
-      document.getElementById('dl-industry').innerHTML = industries.map(x => `<option value="${esc(x)}">`).join('');
     });
   }
 
@@ -672,7 +670,7 @@
     if (!c) return;
     let filled = 0;
     ['address', 'tax_id', 'contact', 'tel', 'email', 'industry'].forEach(k => {
-      if (!String(q[k] || '').trim() && c[k]) {
+      if ((k === 'industry' ? !Doc.IND.includes(q[k]) && Doc.IND.includes(c[k]) : !String(q[k] || '').trim() && c[k])) {
         q[k] = c[k]; filled++;
         const el = paper.querySelector(`[data-k="${k}"]`);
         if (el) { el.value = c[k]; if (el.tagName === 'TEXTAREA') autoGrow(el); }
@@ -920,8 +918,7 @@
     if (badRow >= 0) { await UI.alert('จำนวน/ราคา ของรายการที่ ' + (badRow + 1) + ' ไม่ใช่ตัวเลข'); return false; }
     if (!q.doc_no && !q.auto_no) { await UI.alert('กรุณากรอกเลขเอกสาร'); focusK('doc_no'); return false; }
     q.industry = String(q.industry || '').replace(/\s+/g, ' ').trim();
-    if (!q.industry) { await UI.alert('กรุณาเลือกประเภทธุรกิจของลูกค้า\n(ช่องใต้วันที่ · ไม่พิมพ์ลงใบ ใช้เก็บสถิติ)'); focusK('industry'); return false; }
-    await matchIndustry();
+    if (!Doc.IND.includes(q.industry)) { await UI.alert('กรุณาเลือกประเภทธุรกิจของลูกค้า\n(ช่องใต้วันที่ · ไม่พิมพ์ลงใบ ใช้เก็บสถิติ)'); focusK('industry'); return false; }
     const wasRev = Number(q.rev_no) || 0, wasDone = isDone(), oldTotal = Number(q.total) || 0;
     if (wasDone) {
       const nx = 'rev.' + String(wasRev + 1).padStart(2, '0');
@@ -947,35 +944,6 @@
     if ((Number(q.rev_no) || 0) > wasRev) await UI.alert(`ออกเป็น ${Doc.docLabel(q)} แล้ว\nสถานะกลับเป็น "รอผล" · รอ Manager อนุมัติใหม่${wasDone && q.so_ref ? '\nยอดเท่าเดิม → เลข SO ' + q.so_ref + ' ติดมาด้วย' : wasDone && oldTotal !== Number(q.total) ? '\nยอดเปลี่ยน → ใส่เลข SO ใหม่หลังลูกค้าสั่ง' : ''}`, '🔁 ออก rev ใหม่');
     if (!quiet) doneDialog();
     return true;
-  }
-
-  // ประเภทธุรกิจที่พิมพ์เอง: ต่างแค่เว้นวรรค/เครื่องหมาย → ใช้ชื่อในรายการให้เลย · สะกดผิดนิดหน่อย → ถามครั้งเดียว
-  // เซลล์ไม่เอาตามที่แนะนำ = เก็บตามที่พิมพ์ (เชื่อเซลล์เป็นหลัก)
-  async function matchIndustry() {
-    const v = q.industry;
-    if (!industries.length || industries.includes(v)) return;
-    const nk = s => String(s).toLowerCase().replace(/[\s\/\-.,()&+_'"]+/g, '');
-    const nv = nk(v);
-    const same = industries.find(x => nk(x) === nv);
-    if (same) { setIndustry(same); return; }
-    if (q._indAsked === v || nv.length < 3) return;
-    let best = null, bd = 99;
-    industries.forEach(x => { const d = editDist(nv, nk(x)); if (d < bd) { bd = d; best = x; } });
-    const lim = nv.length <= 6 ? 1 : 2;
-    if (!best || bd > lim) return;
-    q._indAsked = v;
-    if (await UI.confirm(`ประเภทธุรกิจที่พิมพ์: "${v}"\nหมายถึง "${best}" ใช่ไหม?`, `ใช้ "${best}"`, 'ใช้ที่พิมพ์')) setIndustry(best);
-  }
-  function setIndustry(x) { q.industry = x; const el = paper.querySelector('[data-k="industry"]'); if (el) el.value = x; }
-  function editDist(a, b) {
-    if (Math.abs(a.length - b.length) > 2) return 99;
-    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);       // นับสลับตัวอักษรติดกัน = ผิด 1 จุด
-    for (let j = 1; j <= b.length; j++) d[0][j] = j;
-    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-    }
-    return d[a.length][b.length];
   }
 
   // บรรทัดผู้นำเสนอ: คำนำหน้า "ผู้ขาย" เดิม → "ผู้นำเสนอ" · ต่อท้ายเบอร์โทรของเซลล์ (จากหน้าผู้ใช้) ถ้ายังไม่มี
