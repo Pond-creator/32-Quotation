@@ -427,3 +427,6 @@ button.why-tag { cursor: pointer; } button.why-tag:hover { background: #dfe5ee; 
 .why-miss { margin-top: 4px; color: #b45309; border-color: #ffb74d; background: #fff8ef; }
 .why-rep { padding: 4px 14px 14px; } .bar-mini.bad i { background: #d9534f; } .bar-mini.gray i { background: #8a94a6; }
 @media (max-width: 480px) { .why-list { grid-template-columns: 1fr; } }
+.edit-rep { border-top: 10px solid var(--bg); } .edit-note { margin: 8px 14px 14px; font-size: 12.5px; }
+.lgd .mut { font-size: 13px; white-space: nowrap; }
+@media (max-width: 720px) { .edit-rep .lgd { flex: 1 1 100%; } }

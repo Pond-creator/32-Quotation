@@ -568,7 +568,7 @@
       return out.length ? out.join('<br>') : '<span class="mut">ไม่มีความต่างที่สำคัญ</span>';
     };
     const rv = n => n ? 'rev.' + String(n).padStart(2, '0') : 'ฉบับแรก';
-    const KIND = { draft: '<span class="tag">📝 ดราฟต์</span>', edit: '<span class="tag">✏️ แก้ไข</span>', rev: '<span class="tag tag-rev">🔁 ออก rev ใหม่</span>' };
+    const KIND = { draft: '<span class="tag">📝 ดราฟต์</span>', edit: '<span class="tag">✏️ แก้ไข</span>', after: '<span class="tag">✏️ แก้หลังอนุมัติ</span>', rev: '<span class="tag tag-rev">🔁 ออก rev ใหม่</span>' };
     const drafts = L.filter(v => v.kind === 'draft').length, isOld = f => (Number(f.rev) || 0) !== (Number(q.rev_no) || 0),
       signed = (r.signed || []).slice().sort((a, b) => isOld(a) - isOld(b) || (Number(b.rev) || 0) - (Number(a.rev) || 0)), signedNow = signed.some(f => !isOld(f));
     const doc0 = q.original_doc_no || q.doc_no;
@@ -957,7 +957,7 @@
     const wasRev = Number(q.rev_no) || 0, wasDone = isDone(), oldTotal = Number(q.total) || 0;
     if (wasDone) {
       const nx = 'rev.' + String(wasRev + 1).padStart(2, '0');
-      if (!(await UI.confirm(`ใบนี้${q.status === 'won' ? 'ได้งาน (ลูกค้าเซ็น) ' : 'ไม่ได้งาน '}แล้ว\nบันทึกการแก้ไข = ออกเป็น ${q.doc_no} (${nx})\n• สถานะกลับเป็น "รอผล" และต้องรอ Manager อนุมัติใหม่\n• ยอดเปลี่ยน = ต้องใส่เลข SO ใหม่\n• ใบเดิมและไฟล์ที่ลูกค้าเซ็นยังเก็บไว้ในประวัติ`, `บันทึกเป็น ${nx}`))) return false;
+      if (!(await UI.confirm(`ใบนี้${q.status === 'won' ? 'ได้งาน (ลูกค้าเซ็น) ' : 'ไม่ได้งาน '}แล้ว\nบันทึกการแก้ไข = ออกเป็น ${q.doc_no} (${nx})\n• สถานะกลับไปเริ่มใหม่ ต้องรอ Manager อนุมัติก่อน แล้วค่อยเสนอลูกค้า\n• ยอดเปลี่ยน = ต้องใส่เลข SO ใหม่\n• ใบเดิมและไฟล์ที่ลูกค้าเซ็นยังเก็บไว้ในประวัติ`, `บันทึกเป็น ${nx}`))) return false;
     }
 
     const payload = clone(q);
@@ -988,7 +988,7 @@
     render();
     if (r.again) UI.toast('ใบนี้บันทึกเข้าระบบไปแล้วตั้งแต่ครั้งก่อน — เลขเดิม ไม่ได้ออกซ้ำ');
     if (r.notice) await UI.alert(r.notice, 'เลขเอกสารเปลี่ยน');
-    if ((Number(q.rev_no) || 0) > wasRev) await UI.alert(`ออกเป็น ${Doc.docLabel(q)} แล้ว\nสถานะกลับเป็น "รอผล" · รอ Manager อนุมัติใหม่${wasDone && q.so_ref ? '\nยอดเท่าเดิม → เลข SO ' + q.so_ref + ' ติดมาด้วย' : wasDone && oldTotal !== Number(q.total) ? '\nยอดเปลี่ยน → ใส่เลข SO ใหม่หลังลูกค้าสั่ง' : ''}`, '🔁 ออก rev ใหม่');
+    if ((Number(q.rev_no) || 0) > wasRev) await UI.alert(`ออกเป็น ${Doc.docLabel(q)} แล้ว\nสถานะกลับไปเริ่มใหม่ · รอ Manager อนุมัติใหม่${wasDone && q.so_ref ? '\nยอดเท่าเดิม → เลข SO ' + q.so_ref + ' ติดมาด้วย' : wasDone && oldTotal !== Number(q.total) ? '\nยอดเปลี่ยน → ใส่เลข SO ใหม่หลังลูกค้าสั่ง' : ''}`, '🔁 ออก rev ใหม่');
     if (!quiet) doneDialog();
     return true;
   }

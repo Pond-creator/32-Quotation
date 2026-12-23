@@ -7,7 +7,8 @@
   if (!user) return;
 
   const $ = id => document.getElementById(id);
-  const ST = { open: 'รอผล', won: 'ได้งาน', lost: 'ไม่ได้งาน', cancel: 'ยกเลิก' };
+  const ST = { open: 'รอลูกค้าตอบ', won: 'ได้งาน', lost: 'ไม่ได้งาน', cancel: 'ยกเลิก' };
+  const stTxt = (q, k) => k === 'open' && q.appr === 'wait' ? 'รอ Manager' : ST[k] || k;      // ยังไม่อนุมัติ = ยังไม่ถึงมือลูกค้า
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const money = Doc.money;
   const money0 = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -27,10 +28,12 @@
     return m;
   }
   // โดนัทสัดส่วนมูลค่าเสนอ · 6 อันดับแรก + อื่นๆ
-  function donut(arr, colors, title) {
+  // o (ไม่บังคับ): fixed = เรียงตามที่ส่งมา · sub/unit = คำอธิบาย/หน่วย · center = ตัวเลขกลางวง
+  function donut(arr, colors, title, o = {}) {
     const total = arr.reduce((s, o) => s + o.value, 0);
     if (!total) return '';
-    const sorted = [...arr].sort((a, b) => b.value - a.value);
+    const sorted = o.fixed ? arr.filter(x => x.value) : [...arr].sort((a, b) => b.value - a.value);
+    const val = sg => o.unit ? `${money0(sg.value)} ${o.unit}` : `${money0(sg.value)} บาท · ${sg.count} ใบ`;
     const top = sorted.filter(o => colors[o.key] && colors[o.key] !== OTHER).slice(0, TOP);
     const rest = sorted.filter(o => !top.includes(o));
     const segs = top.map(o => ({ name: o.name, value: o.value, count: o.count, color: colors[o.key] }));
@@ -44,15 +47,15 @@
         ? `M${C} ${C - R}A${R} ${R} 0 1 1 ${C - 0.01} ${C - R}L${C - 0.01} ${C - r}A${r} ${r} 0 1 0 ${C} ${C - r}Z`
         : `M${pt(a0, R)}A${R} ${R} 0 ${big} 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 ${big} 0 ${pt(a0, r)}Z`;
       const lp = pt(mid, (R + r) / 2), p = f * 100;
-      const tip = `${esc(sg.name)}<br><b>${pctTxt(p)}</b> · ${money0(sg.value)} บาท · ${sg.count} ใบ`;
+      const tip = `${esc(sg.name)}<br><b>${pctTxt(p)}</b> · ${val(sg)}`;
       a0 = a1;
       return `<path d="${d}" fill="${sg.color}" stroke="#fff" stroke-width="2" data-tip="${tip}"/>` +
         (p >= 6 ? `<text x="${lp[0]}" y="${lp[1]}" class="dl">${pctTxt(p)}</text>` : '');
     }).join('');
-    return `<div class="viz"><div class="viz-h">🍩 ${title} <span class="mut">· สัดส่วนมูลค่าเสนอ (ก่อน VAT)</span></div><div class="viz-b">
+    return `<div class="viz"><div class="viz-h">🍩 ${title} <span class="mut">· ${o.sub || 'สัดส่วนมูลค่าเสนอ (ก่อน VAT)'}</span></div><div class="viz-b">
       <svg viewBox="0 0 200 200" class="donut" role="img" aria-label="${title}">${paths}
-        <text x="100" y="96" class="c1">${short(total)}</text><text x="100" y="114" class="c2">บาท</text></svg>
-      <ul class="lgd">${segs.map(sg => `<li data-tip="${esc(sg.name)}<br>${money0(sg.value)} บาท · ${sg.count} ใบ"><i style="background:${sg.color}"></i><span class="n">${esc(sg.name)}</span><b>${pctTxt(pct(sg.value, total))}</b></li>`).join('')}</ul>
+        <text x="100" y="96" class="c1">${o.unit ? money0(total) : short(total)}</text><text x="100" y="114" class="c2">${o.unit || 'บาท'}</text></svg>
+      <ul class="lgd">${segs.map(sg => `<li data-tip="${esc(sg.name)}<br>${val(sg)}"><i style="background:${sg.color}"></i><span class="n">${esc(sg.name)}</span>${o.unit ? `<span class="mut">${val(sg)}</span>` : ''}<b>${pctTxt(pct(sg.value, total))}</b></li>`).join('')}</ul>
     </div></div>`;
   }
   // กราฟแท่งรายเดือน: แท่งอ่อน = มูลค่าเสนอ · ส่วนเข้ม = ได้งาน
@@ -137,7 +140,7 @@
     const m = $('f-month').value, o = $('f-owner').value, s = anyStatus ? '' : $('f-status').value, ind = $('f-ind').value;
     const words = $('f-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter(q => {
-      if (s === 'late' ? !isLate(q) : s === 'appr' || s === 'approk' ? (q.appr !== (s === 'appr' ? 'wait' : 'ok') || q.status === 'cancel') : s ? q.status !== s : q.status === 'cancel') return false;
+      if (s === 'late' ? !isLate(q) : s === 'appr' || s === 'approk' ? (q.appr !== (s === 'appr' ? 'wait' : 'ok') || q.status === 'cancel') : s ? q.status !== s || (s === 'open' && q.appr === 'wait') : q.status === 'cancel') return false;
       if (m && Number(String(q.doc_date).slice(5, 7)) !== Number(m)) return false;
       if (o && q.owner_name !== o) return false;
       if (ind && (q.industry || '-') !== ind) return false;
@@ -158,7 +161,7 @@
     // ตัวเลขอนุมัติ: ตามปี/เดือน/เซลล์ที่เลือก แต่ไม่ขึ้นกับช่องสถานะ → กดกรองแล้วเลขไม่เปลี่ยน
     const base = filtered(true), fs = $('f-status').value;
     const waitN = base.filter(q => q.appr === 'wait').length, okN = base.filter(q => q.appr === 'ok').length, preN = base.filter(q => q.appr === 'pre').length;
-    const lateQ = base.filter(isLate), openN = base.filter(q => q.status === 'open').length;
+    const lateQ = base.filter(isLate), openN = base.filter(q => q.status === 'open' && q.appr !== 'wait').length;
     const on = k => fs === k ? ' on' : '';
     const revN = rows.reduce((t, q) => t + (Number(q.rev_no) || 0), 0), draftN = rows.reduce((t, q) => t + (Number(q.draft_count) || 0), 0);
     $('cards').innerHTML = `
@@ -169,7 +172,7 @@
       <div class="card${waitN ? ' appr-card' : ''}"><div class="k">Manager อนุมัติ</div>
         <button class="num-pick${on('appr')}" data-f="appr" title="กดดูเฉพาะใบที่รออนุมัติ · กดซ้ำ = ดูทั้งหมด"><span>🟠 รออนุมัติ</span><b>${waitN}</b></button>
         <button class="num-pick ok${on('approk')}" data-f="approk" title="กดดูเฉพาะใบที่อนุมัติแล้ว · กดซ้ำ = ดูทั้งหมด"><span>🟢 อนุมัติแล้ว</span><b>${okN}</b></button><div class="s">${pulling ? '⏳ กำลังดึงข้อมูลล่าสุด...' : pulledAt && (fs === 'appr' || fs === 'approk') ? `✓ ข้อมูลล่าสุด ${pulledAt} น.` : waitN ? (Auth.approver(user) ? 'กดดูใบที่รอ แล้วเปิดเซ็นอนุมัติ' : 'อนุมัติแล้วถึงพิมพ์ส่งลูกค้าได้') : 'ไม่มีใบค้างอนุมัติ'}${preN ? ` · ก่อนขึ้นระบบ ${preN}` : ''}</div></div>
-      <div class="card flt${lateQ.length ? ' late' : ''}${on('late')}" data-f="late" title="อนุมัติแล้ว แต่ลูกค้ายังไม่ตอบ ครบ ${LATE} วันขึ้นไป · กดดูว่าควรโทรตามใบไหน · กดซ้ำ = ดูทั้งหมด"><div class="k">⏰ รอผลเกิน ${LATE} วัน<b class="go">${fs === 'late' ? '✓ ดูอยู่' : 'กดดู ›'}</b></div><div class="v">${lateQ.length} ใบ</div><div class="s">${lateQ.length ? `ควรโทรตาม · ${money0(sum(lateQ, 'subtotal'))} บาท` : 'ไม่มีใบค้างนาน 👍'} · รอผลทั้งหมด ${openN}</div></div>`;
+      <div class="card flt${lateQ.length ? ' late' : ''}${on('late')}" data-f="late" title="อนุมัติแล้ว แต่ลูกค้ายังไม่ตอบ ครบ ${LATE} วันขึ้นไป · กดดูว่าควรโทรตามใบไหน · กดซ้ำ = ดูทั้งหมด"><div class="k">⏰ รอลูกค้าตอบเกิน ${LATE} วัน<b class="go">${fs === 'late' ? '✓ ดูอยู่' : 'กดดู ›'}</b></div><div class="v">${lateQ.length} ใบ</div><div class="s">${lateQ.length ? `ควรโทรตาม · ${money0(sum(lateQ, 'subtotal'))} บาท` : 'ไม่มีใบค้างนาน 👍'} · รอลูกค้าตอบทั้งหมด ${openN}</div></div>`;
 
     // การ์ด = ปุ่มกรอง: กดเลือก · กดซ้ำหรือกด "ใบเสนอราคา" = กลับมาดูทั้งหมด
     $('cards').querySelectorAll('[data-f]').forEach(c => c.onclick = () => {
@@ -397,11 +400,36 @@
         <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td>
         <td class="r">${money(q.subtotal)}</td><td class="r">${money(q.total)}</td>
         <td class="nowrap">${canEdit(q)
-          ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' disabled' : ''}>${ST[k]}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
-          : `<span class="st st-${q.status}">${ST[q.status] || q.status}</span>`}${signedBtn(q)}${isLate(q) ? `<div><span class="tag late-tag" title="นับจากวันที่ Manager อนุมัติ · ควรโทรตามลูกค้า">⏰ รอมา ${q.wd} วัน</span></div>` : ''}${whyTag(q, canEdit(q))}</td>
+          ? `<select class="st st-${q.status}" data-doc="${esc(q.doc_no)}">${Object.keys(ST).map(k => `<option value="${k}"${k === q.status ? ' selected' : ''}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' disabled' : ''}>${stTxt(q, k)}${(k === 'won' || k === 'lost') && q.appr === 'wait' ? ' (รออนุมัติก่อน)' : ''}</option>`).join('')}</select>`
+          : `<span class="st st-${q.status}">${stTxt(q, q.status)}</span>`}${signedBtn(q)}${isLate(q) ? `<div><span class="tag late-tag" title="นับจากวันที่ Manager อนุมัติ · ควรโทรตามลูกค้า">⏰ รอมา ${q.wd} วัน</span></div>` : ''}${whyTag(q, canEdit(q))}</td>
         <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
+  }
+
+  // ---------- สถิติการแก้ใบ (ท้ายแท็บสรุปตามเซลล์) ----------
+  // ก่อนอนุมัติ = draft_count · หลังอนุมัติ = after_count · หลังจบงาน (ลูกค้าเซ็น/ไม่ได้งาน) = rev_no · ไม่นับใบก่อนขึ้นระบบ (ไม่เคยผ่านการอนุมัติ)
+  const EDITS = [['none', 'ไม่เคยแก้', '#00a884'], ['draft', 'แก้ก่อนอนุมัติ', '#f2a600'], ['after', 'แก้หลังอนุมัติ', '#c2418a'], ['rev', 'แก้หลังจบงาน (rev)', '#4a5fd0']];
+  function editStats(rows) {
+    const use = rows.filter(q => q.appr !== 'pre'), pre = rows.length - use.length;
+    const head = '📝 การแก้ไขใบเสนอราคา', preTxt = pre ? `ไม่รวมใบก่อนขึ้นระบบ ${pre} ใบ` : '';
+    if (!use.length) return `<h3 class="sec">${head}</h3><div class="empty">ยังไม่มีใบที่ผ่านระบบอนุมัติ ตามเงื่อนไขนี้${preTxt ? ` · ${preTxt}` : ''}</div>`;
+    const ready = use.some(q => q.after_count !== undefined), num = (q, k) => Number(q[{ draft: 'draft_count', after: 'after_count', rev: 'rev_no' }[k]]) || 0;
+    const add = (o, q) => {
+      o.n++; let last = 'none';
+      ['draft', 'after', 'rev'].forEach(k => { const c = num(q, k); if (c) { o[k].n++; o[k].t += c; last = k; } });
+      o.stage[last]++;
+    };
+    const mk = name => ({ name, n: 0, draft: { n: 0, t: 0 }, after: { n: 0, t: 0 }, rev: { n: 0, t: 0 }, stage: { none: 0, draft: 0, after: 0, rev: 0 } });
+    const all_ = mk('รวม'), g = {};
+    use.forEach(q => { const k = q.owner_name || '-'; add(g[k] || (g[k] = mk(k)), q); add(all_, q); });
+    const cell = (x, k) => k === 'after' && !ready ? '<span class="mut">-</span>' : x.n ? `<b>${x.n}</b> ใบ <span class="mut">(${x.t} ครั้ง)</span>` : '<span class="mut">0</span>';
+    const row = o => `<td>${esc(o.name)}</td><td class="r"><b>${o.n}</b></td><td class="r">${o.stage.none}</td>${['draft', 'after', 'rev'].map(k => `<td class="r">${cell(o[k], k)}</td>`).join('')}<td class="r"><b>${pctTxt(pct(o.n - o.stage.none, o.n))}</b></td>`;
+    const colors = Object.fromEntries(EDITS.map(e => [e[0], e[2]]));
+    return `<div class="edit-rep">${donut(EDITS.map(e => ({ key: e[0], name: e[1], value: all_.stage[e[0]], count: all_.stage[e[0]] })), colors, 'การแก้ไขใบเสนอราคา', { fixed: true, unit: 'ใบ', sub: 'จากใบที่ออกทั้งหมด' + (preTxt ? ` · ${preTxt}` : '') })}
+      <table class="grid"><thead><tr><th>เซลล์</th><th class="r">ออกกี่ใบ</th><th class="r">ไม่เคยแก้</th><th class="r">แก้ก่อนอนุมัติ</th><th class="r">แก้หลังอนุมัติ</th><th class="r" title="ลูกค้าเซ็นแล้ว หรือปิดเป็นไม่ได้งานแล้ว แต่กลับมาแก้ = ออก rev ใหม่">แก้หลังจบงาน (rev)</th><th class="r">ใบที่ถูกแก้</th></tr></thead>
+      <tbody>${Object.values(g).sort((a, b) => b.n - a.n).map(o => `<tr>${row(o)}</tr>`).join('')}</tbody>${Object.keys(g).length > 1 ? `<tfoot><tr>${row(all_)}</tr></tfoot>` : ''}</table>
+      <p class="mut edit-note">ใบเดียวอาจถูกแก้หลายช่วง: ตารางนับทุกช่วง · วงโดนัทนับช่วงหลังสุดช่วงเดียว${ready ? '' : ' · "แก้หลังอนุมัติ" จะเริ่มนับหลังอัปเดตหลังบ้าน (Deploy v34)'}</p></div>`;
   }
 
   function drawGroup(rows, keyFn, label, nameFn, isCust, sk) {
@@ -431,7 +459,7 @@
         <td><div class="bar-mini"><i style="width:${(o.value / max * 100).toFixed(1)}%"></i></div></td>
         <td class="r">${o.won ? money(o.won) : '-'}</td><td class="r">${o.rate < 0 ? '-' : Math.round(o.rate * 100) + '%'}</td>
         <td${isCust ? '' : ' class="r"'}>${isCust ? esc(o.who) : o.nc}</td><td class="nowrap">${Doc.dmy(o.last)}</td></tr>`).join('')}
-      </tbody></table>`;
+      </tbody></table>${key === 'sales' ? editStats(rows) : ''}`;
   }
 
   function drawMonth(rows) {
@@ -577,7 +605,7 @@
   }
 
   async function saleAction(mode, doc, so) {
-    if (mode === 'unlink' && !(await UI.confirm(`ยกเลิกการจับคู่ ${doc} กับยอดขาย? (สถานะกลับเป็น "รอผล")`))) return;
+    if (mode === 'unlink' && !(await UI.confirm(`ยกเลิกการจับคู่ ${doc} กับยอดขาย? (สถานะกลับเป็น "รอลูกค้าตอบ")`))) return;
     const r = await Api.call('confirmSale', { doc_no: doc, so: so || '', mode }, { label: 'กำลังบันทึก...' });
     if (!r.success) { UI.alert(r.message); return; }
     UI.toast(mode === 'ok' ? `${doc} → ได้งาน (${so})` : mode === 'reject' ? 'ไม่จับคู่นี้อีก' : 'ยกเลิกการจับคู่แล้ว');

@@ -7,7 +7,7 @@
   if (!user) return;
   const $ = id => document.getElementById(id);
   const money0 = n => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-  const QST = { open: 'รอผล', won: 'ได้งาน', lost: 'ไม่ได้งาน' };
+  const QST = { open: 'รอลูกค้าตอบ', won: 'ได้งาน', lost: 'ไม่ได้งาน' };
   let D = null, sort = ['last', -1], limit = 200;
 
   if (user.role === 'sales') $('f-code').style.display = 'none';
