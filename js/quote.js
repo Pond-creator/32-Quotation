@@ -68,6 +68,7 @@
       q.original_doc_no = q.doc_no;
       q.auto_no = false;
       mode = (q.can_edit && !Auth.ro(user) && !pvOnly) ? 'edit' : 'view';
+      if (mode === 'edit') await restoreEdit();
     }
   } else {
     if (Auth.ro(user)) { location.href = 'list.html'; return; }
@@ -80,8 +81,18 @@
 
   render();
   if (pvOnly) openPreview();
+  // เปิดหน้ากรอก: ขอครั้งเดียวได้ครบ (ผู้ใช้ + รายชื่อลูกค้า + เลขถัดไป) · หลังบ้านรุ่นเก่ายังไม่มีคำสั่งนี้ → แยกขอแบบเดิม
+  let safeRetry = false;                       // true = หลังบ้านกันใบซ้ำได้ กดบันทึกซ้ำได้เลย
+  let init = null;
+  if (mode === 'edit' && !Auth.ro(user)) {
+    init = Api.call('quoteInit', { date: q.auto_no ? q.doc_date : '' }, { silent: true }).then(r => {
+      if (r.success) safeRetry = !!r.dedupe;
+      return r.success ? r : null;
+    });
+  }
+  const orCall = (pick, action) => (init || Promise.resolve(null)).then(r => r ? pick(r) : Api.call(action, {}, { silent: true }));
   if (mode === 'edit' && !Auth.ro(user)) {     // ข้อมูลผู้ใช้ล่าสุด (เบอร์โทร/บรรทัดผู้นำเสนอที่แอดมินเพิ่งแก้) → ใบใหม่ที่ยังไม่ได้แตะบรรทัดนี้ อัปเดตให้
-    Api.call('me', {}, { silent: true }).then(r => {
+    orCall(r => ({ success: true, user: r.user }), 'me').then(r => {
       if (!r.success || !r.user) return;
       const before = sellerLine();
       Object.assign(user, r.user); localStorage.setItem('qt_user', JSON.stringify(user));
@@ -100,8 +111,8 @@
     });
   }
   if (mode === 'edit') {
-    if (q.auto_no) peekNo();
-    Api.call('customers', {}, { silent: true }).then(r => {
+    if (q.auto_no) { const dt = q.doc_date; (init || Promise.resolve(null)).then(r => r && r.next && dt === q.doc_date ? applyNo(r.next) : q.auto_no && peekNo()); }
+    orCall(r => ({ success: true, customers: r.customers }), 'customers').then(r => {
       if (!r.success) return;
       customers = r.customers;
       document.getElementById('dl-customers').innerHTML =
@@ -566,7 +577,9 @@
 
   // ---------------- เลขเอกสาร ----------------
   async function peekNo() {
-    const r = await Api.call('peekNextNo', { date: q.doc_date }, { silent: true });
+    applyNo(await Api.call('peekNextNo', { date: q.doc_date }, { silent: true }));
+  }
+  function applyNo(r) {
     if (r.code === 'NOCODE') {
       const h = document.getElementById('docno-hint');
       if (h) h.innerHTML = '<span style="color:#c62828">ยังไม่มีรหัสเซลล์ — แจ้งผู้ดูแล</span>';
@@ -915,8 +928,19 @@
     payload.items = items.map(it => Object.assign({}, it, it.image_id ? { image_data: undefined } : {}, it.image2_id ? { image2_data: undefined } : {}));
     delete payload.sign_data; payload.sign_on = !!q.sign_on;
     payload.discount = Doc.calc(q, q.template).discount;          // ส่วนลดเก็บเป็นบาทเสมอ (พิมพ์ % ก็แปลงให้)
-    const r = await Api.call('saveQuote', { quote: payload }, { label: 'กำลังบันทึก...', keepOnAuthFail: true });
+    // รหัสครั้งบันทึกของใบใหม่: กดบันทึกซ้ำ (เน็ตหลุด/รอนาน) ใช้รหัสเดิม → หลังบ้านรู้ว่าเป็นใบเดียวกัน ไม่ออกเลขใหม่
+    if (!q.original_doc_no) {
+      if (!q.req_id) q.req_id = 'r' + Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36)).join('');
+      payload.req_id = q.req_id;
+    }
+    dirty = true; writeDraft();                 // เก็บร่างล่าสุดในเครื่องก่อนส่งเสมอ · ลบเมื่อหลังบ้านยืนยันว่าบันทึกแล้วเท่านั้น
+    const r = await Api.call('saveQuote', { quote: payload }, { label: 'กำลังบันทึกเข้าระบบ อย่าเพิ่งปิดหน้านี้', keepOnAuthFail: true });
     if (!r.success) {
+      if (r.code === 'NET') {
+        await UI.alert('ยังไม่ได้รับคำตอบจากระบบ (เน็ตหลุดหรือ Google ตอบช้า)\nข้อมูลที่กรอกยังอยู่ครบในหน้านี้\n\n'
+          + (safeRetry || q.original_doc_no ? 'กด "ยืนยันบันทึก" อีกครั้งได้เลย ระบบจะไม่ออกใบซ้ำ' : 'เปิดหน้ารายการในแท็บใหม่ ดูก่อนว่ามีใบนี้หรือยัง ถ้ายังไม่มีค่อยกดบันทึกอีกครั้ง'), 'ยังไม่ยืนยันว่าบันทึกแล้ว');
+        return false;
+      }
       if (r.code === 'AUTH') { await UI.alert('หมดเวลาเข้าระบบ — ข้อมูลที่กรอกเก็บไว้ในเครื่องแล้ว\nเข้าระบบใหม่แล้วกดกู้คืนได้'); writeDraft(); Auth.logout(true); return false; }
       await UI.alert(r.message, 'บันทึกไม่สำเร็จ');
       if (r.code === 'DUP') focusK('doc_no');
@@ -926,6 +950,7 @@
     q = r.quote; q.original_doc_no = q.doc_no; q.auto_no = false; dirty = false;
     history.replaceState(null, '', 'quote.html?doc=' + encodeURIComponent(q.doc_no));
     render();
+    if (r.again) UI.toast('ใบนี้บันทึกเข้าระบบไปแล้วตั้งแต่ครั้งก่อน — เลขเดิม ไม่ได้ออกซ้ำ');
     if (r.notice) await UI.alert(r.notice, 'เลขเอกสารเปลี่ยน');
     if ((Number(q.rev_no) || 0) > wasRev) await UI.alert(`ออกเป็น ${Doc.docLabel(q)} แล้ว\nสถานะกลับเป็น "รอผล" · รอ Manager อนุมัติใหม่${wasDone && q.so_ref ? '\nยอดเท่าเดิม → เลข SO ' + q.so_ref + ' ติดมาด้วย' : wasDone && oldTotal !== Number(q.total) ? '\nยอดเปลี่ยน → ใส่เลข SO ใหม่หลังลูกค้าสั่ง' : ''}`, '🔁 ออก rev ใหม่');
     if (!quiet) doneDialog();
@@ -1016,7 +1041,25 @@
     }
   }
   function readDraft() { try { return JSON.parse(localStorage.getItem(`qt_draft_${user.id}_new`)); } catch (_) { return null; } }
-  function clearDraft() { localStorage.removeItem(draftKey()); }
+  function clearDraft() { clearTimeout(touch.t); localStorage.removeItem(draftKey()); }
+  // ใบเดิมที่แก้ค้างไว้ (ปิดหน้า/เครื่องดับ/หมดเวลา ก่อนบันทึก) → ถามกู้คืน · ถ้าใบถูกแก้ไปแล้วหลังจากนั้น ไม่เอาของเก่ามาทับ
+  async function restoreEdit() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(draftKey())); } catch (_) {}
+    if (!d || !Array.isArray(d.items)) return;
+    if (String(d.updated_at) !== String(q.updated_at)) { clearDraft(); UI.toast('มีงานแก้ค้างของใบนี้ แต่ใบถูกบันทึกใหม่ไปแล้ว — ใช้ฉบับล่าสุด'); return; }
+    if (!await UI.confirm('ใบนี้มีการแก้ไขค้างไว้ที่ยังไม่ได้บันทึก\nจะกู้คืนมาทำต่อไหม?\n(กด "ยกเลิก" = ทิ้งส่วนที่แก้ค้าง ใช้ใบที่บันทึกไว้เดิม)', 'กู้คืนงานที่แก้ค้าง')) { clearDraft(); return; }
+    const cur = q, img = {};
+    cur.items.forEach(it => { if (it.image_id) img[it.image_id] = it.image_data; if (it.image2_id) img[it.image2_id] = it.image2_data; });
+    const EDIT = ['doc_no', 'doc_date', 'customer_name', 'address', 'tax_id', 'contact', 'tel', 'email', 'industry', 'shipped_from', 'payment', 'seller_line', 'discount', 'items', 'template', 'sign_on', 'sign_data'];
+    q = Object.assign({}, cur);                 // สถานะ/อนุมัติ/SO/ไฟล์เซ็น ใช้ของปัจจุบันเสมอ กู้เฉพาะช่องที่เซลล์กรอกเอง
+    EDIT.forEach(k => { if (k in d) q[k] = d[k]; });
+    q.items.forEach(it => {
+      if (it.image_id && !it.image_data) it.image_data = img[it.image_id] || '';
+      if (it.image2_id && !it.image2_data) it.image2_data = img[it.image2_id] || '';
+    });
+    dirty = true;
+  }
 
   // เตือนก่อนออกจากหน้า เฉพาะตอนที่กรอกข้อมูลจริงแล้ว (ฟอร์มว่าง/แก้แค่ข้อความคงที่ = ไม่เตือน)
   const hasContent = () => String(q.customer_name || '').trim() ||

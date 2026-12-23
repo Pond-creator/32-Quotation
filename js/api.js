@@ -20,12 +20,14 @@ const Api = (() => {
 
   // ---------- ตัวหมุนโหลด + ตัวเลข % วิ่ง (ให้รู้ว่าระบบยังทำงาน ไม่ค้าง) ----------
   // % เป็นค่าประมาณ: วิ่งเร็วช่วงแรกแล้วช้าลงจนรอที่ 95% · ได้คำตอบแล้วขึ้น 100% แล้วปิด
-  let loaderEl = null, loaderCount = 0, loaderTimer = null, pct = 0;
+  // เกิน 10 วินาที → บอกว่ายังทำงานอยู่ ไม่ได้ค้าง
+  const SLOW_MS = 10000;
+  let loaderEl = null, loaderCount = 0, loaderTimer = null, slowTimer = null, pct = 0;
   function loader(on, label) {
     if (!loaderEl) {
       loaderEl = document.createElement('div');
       loaderEl.className = 'app-loader';
-      loaderEl.innerHTML = '<div class="loader-box"><div class="spinner-wrap"><div class="spinner"></div><span class="pct">0%</span></div><div class="lbl"></div></div>';
+      loaderEl.innerHTML = '<div class="loader-box"><div class="spinner-wrap"><div class="spinner"></div><span class="pct">0%</span></div><div class="lbl"></div><div class="slow" hidden>Google ตอบช้ากว่าปกติ ยังทำงานอยู่ รอสักครู่</div></div>';
       document.body.appendChild(loaderEl);
     }
     const pctEl = loaderEl.querySelector('.pct');
@@ -35,6 +37,9 @@ const Api = (() => {
       if (loaderCount === 1) {
         pct = 0; pctEl.textContent = '0%';
         loaderEl.classList.add('show');
+        clearTimeout(slowTimer);
+        slowTimer = setTimeout(() => { loaderEl.querySelector('.slow').hidden = false; }, SLOW_MS);
+        loaderEl.querySelector('.slow').hidden = true;
         clearInterval(loaderTimer);
         loaderTimer = setInterval(() => {
           if (pct < 95) pct += Math.max(1, Math.round((95 - pct) * 0.08));
@@ -45,7 +50,7 @@ const Api = (() => {
     }
     loaderCount = Math.max(0, loaderCount - 1);
     if (loaderCount) return;
-    clearInterval(loaderTimer);
+    clearInterval(loaderTimer); clearTimeout(slowTimer);
     pctEl.textContent = '100%';
     setTimeout(() => { if (!loaderCount) loaderEl.classList.remove('show'); }, 180);
   }
@@ -54,7 +59,7 @@ const Api = (() => {
   // opts.cache: ใช้ข้อมูลที่จำไว้ก่อน แล้วดึงใหม่เบื้องหลัง → ถ้าต่างจากเดิมเรียก opts.onFresh(ข้อมูลใหม่)
   // เก็บใน sessionStorage (ปิดแท็บ = หาย · ออกจากระบบ = ล้าง) · แยกตาม user · ไม่จำเบอร์โทร
   // ทำคำสั่งบันทึก/แก้ไขใดๆ → ล้างที่จำไว้ทั้งหมด หน้าถัดไปจึงเห็นของที่เพิ่งบันทึกทันที
-  const READ = ['listQuotes', 'salesMatch', 'customers360', 'customers', 'listActs', 'listIssues', 'listUsers', 'listForms', 'getQuote', 'getRevisions', 'peekNextNo', 'ping', 'me', 'custPhone', 'syncStatus', 'getSign', 'getSignedFile'];
+  const READ = ['listQuotes', 'salesMatch', 'customers360', 'customers', 'listActs', 'listIssues', 'listUsers', 'listForms', 'getQuote', 'getRevisions', 'peekNextNo', 'ping', 'me', 'custPhone', 'syncStatus', 'getSign', 'getSignedFile', 'quoteInit'];
   const CP = 'qt_c:';
   // กด F5 / รีเฟรช = อยากได้ข้อมูลล่าสุด → ไม่ใช้ที่จำไว้ (เฉพาะการเปิดหน้าครั้งนั้น)
   const RELOAD = (() => { try { return performance.getEntriesByType('navigation')[0].type === 'reload'; } catch (e) { return false; } })();
@@ -134,7 +139,7 @@ const Api = (() => {
           text = await r.text();
         } finally { clearTimeout(timer); }
         try { res = JSON.parse(text); }
-        catch (_) { res = { success: false, message: 'เซิร์ฟเวอร์ตอบกลับผิดปกติ ลองใหม่อีกครั้ง' }; }
+        catch (_) { res = { success: false, code: 'NET', message: 'เซิร์ฟเวอร์ตอบกลับผิดปกติ ลองใหม่อีกครั้ง' }; }
       }
       ok = true;
       if (res.newToken) Auth.setToken(res.newToken);
@@ -143,8 +148,8 @@ const Api = (() => {
     } catch (e) {
       const msg = e.name === 'AbortError'
         ? 'Google ตอบช้าเกินไป — กด F5 โหลดหน้าใหม่ แล้วดูว่าข้อมูลบันทึกไปแล้วหรือยัง ก่อนกดซ้ำ'
-        : (e.message || 'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต');
-      return { success: false, message: msg };
+        : e instanceof TypeError ? 'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่' : (e.message || 'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต');
+      return { success: false, code: 'NET', message: msg };   // NET = ไม่ได้รับคำตอบ (อาจบันทึกไปแล้วก็ได้)
     } finally {
       if (!opts.silent) loader(false);
       netMark(action, Date.now() - t0, ok);

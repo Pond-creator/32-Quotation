@@ -2,7 +2,7 @@
 //  Session + แถบเมนูบน + ป็อปอัพทั่วไป
 // ============================================================
 // เวอร์ชันหน้าเว็บ — ปรับทุกครั้งที่ขึ้นเว็บ (โชว์มุมบนซ้าย ให้รู้ว่าเครื่องนี้ได้ของล่าสุดแล้วหรือยัง)
-const APP_BUILD = { v: '20261223a', at: '23/12/2026 09:02' };
+const APP_BUILD = { v: '20261223b', at: '23/12/2026 10:37' };
 const Auth = (() => {
   const K = { t: 'qt_token', u: 'qt_user', tpl: 'qt_tpl' };
   const token = () => localStorage.getItem(K.t) || '';
@@ -18,7 +18,8 @@ const Auth = (() => {
   function logout(expired) {
     Object.values(K).forEach(k => localStorage.removeItem(k));
     try { Api.clearCache(); sessionStorage.removeItem('qt_net'); } catch (e) {}
-    Object.keys(localStorage).filter(k => k.startsWith('qt_draft')).forEach(k => localStorage.removeItem(k));
+    // กด "ออก" เอง = ล้างร่างทิ้ง · หมดเวลาเข้าระบบ = เก็บร่างไว้ให้กู้ (แยกตาม user คนอื่นเข้าเครื่องเดียวกันไม่เห็น)
+    if (!expired) Object.keys(localStorage).filter(k => k.startsWith('qt_draft')).forEach(k => localStorage.removeItem(k));
     location.href = 'index.html' + (expired ? '?expired=1' : '');
   }
   // เรียกตอนเปิดทุกหน้า (ยกเว้นหน้า login)
