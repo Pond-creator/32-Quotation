@@ -163,10 +163,9 @@
     const waitN = base.filter(q => q.appr === 'wait').length, okN = base.filter(q => q.appr === 'ok').length, preN = base.filter(q => q.appr === 'pre').length;
     const lateQ = base.filter(isLate), openN = base.filter(q => q.status === 'open' && q.appr !== 'wait').length;
     const on = k => fs === k ? ' on' : '';
-    const revN = rows.reduce((t, q) => t + (Number(q.rev_no) || 0), 0), draftN = rows.reduce((t, q) => t + (Number(q.draft_count) || 0), 0);
+    const revN = rows.reduce((t, q) => t + (Number(q.rev_no) || 0), 0);
     $('cards').innerHTML = `
       <div class="card${fs ? ' flt' : ''}"${fs ? ' data-f=""' : ''} title="${fs ? 'กดเพื่อดูทุกใบ · ' : ''}ใบที่แก้หลังจบงาน (rev) นับเป็นฉบับเพิ่ม"><div class="k">ใบเสนอราคา${fs ? '<b class="go">↩ ดูทั้งหมด</b>' : ''}</div><div class="v">${rows.length.toLocaleString()} ใบ</div><div class="s">รวม rev ${(rows.length + revN).toLocaleString()} ฉบับ · ${custs.size} ลูกค้า</div></div>
-      <div class="card" title="จำนวนครั้งที่เซลล์แก้ไขใบระหว่างรอ Manager อนุมัติ"><div class="k">📝 ดราฟต์</div><div class="v">${draftN.toLocaleString()} ครั้ง</div><div class="s">แก้ก่อน Manager อนุมัติ</div></div>
       <div class="card"><div class="k">มูลค่าที่เสนอ (ก่อน VAT)</div><div class="v">${money0(sum(rows, 'subtotal'))}</div><div class="s">รวม VAT ${money0(sum(rows, 'total'))} บาท</div></div>
       <div class="card flt${on('won')}" data-f="won" title="กดเพื่อดูเฉพาะใบที่ได้งาน · กดซ้ำ = ดูทั้งหมด"><div class="k">ได้งาน<b class="go">${fs === 'won' ? '✓ กำลังดู' : 'กดดู ›'}</b></div><div class="v" style="color:var(--ok)">${money0(sum(won, 'subtotal'))}</div><div class="s">${won.length} ใบ (ก่อน VAT)</div></div>
       <div class="card${waitN ? ' appr-card' : ''}"><div class="k">Manager อนุมัติ</div>
