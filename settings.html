@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ใบเสนอราคา">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261222z">
+<link rel="stylesheet" href="css/style.css?v=20261223a">
 </head>
 <body>
 <header id="topbar" class="topbar"></header>
@@ -24,6 +24,10 @@
     <b>🟢 ดึงสด</b> = อ่านจากไฟล์ต้นทางอัตโนมัติทุก 4 ชม. · ต้นทางแก้อะไร หน้าเราตามเอง<br>
     ซิงค์ทุกครั้งระบบตรวจว่าตรงต้นทางครบทุกช่องก่อนใช้ · ไม่ผ่าน = ใช้ข้อมูลเดิมต่อ ไม่มีอะไรเสีย · ไฟล์ต้นทางถูกอ่านอย่างเดียว ไม่ถูกแก้</p>
   <div id="box"></div>
+  <h3 style="margin:28px 0 6px">💾 สำรองข้อมูล (Quotation-DB)</h3>
+  <p class="mut" style="color:var(--mut);font-size:14px;margin:0 0 8px">ระบบก๊อปชีตทั้งไฟล์เก็บใน Google Drive ของเจ้าของระบบ<b>เองทุก 7 วัน ช่วงกลางคืน</b> · ตรวจว่าครบทุกแท็บทุกแถว · ไม่ลบสำเนาเก่า<br>
+    รูปสินค้า/ใบลูกค้าเซ็น ไม่รวมในสำเนานี้ (อยู่โฟลเดอร์ Quotation-Images) · แนะนำดาวน์โหลดลงคอมเก็บอีกชุดเดือนละครั้ง</p>
+  <div id="bk-box"><span class="mut">กำลังตรวจ...</span></div>
   <h3 style="margin:28px 0 6px">🏭 จัดใบเก่าเข้าประเภทธุรกิจ 10 หมวด</h3>
   <p class="mut" style="color:var(--mut);font-size:14px;margin:0 0 8px"><b>ขั้น 1</b> ชื่อประเภทแบบเดิม → เลือกหมวดใหม่ (ระบบเสนอให้เฉพาะที่ชัด · ชื่อเดิมเก็บไว้ไม่หาย)<br>
     <b>ขั้น 2</b> ใบที่ยังว่าง → เติมเฉพาะใบที่<b>ชัวร์</b>: ชื่อลูกค้าตรงกัน และข้อมูลบอกประเภทเดียว (จากใบอื่นของลูกค้าเดียวกันที่เซลล์เลือกไว้ หรือคอลัมน์ประเภทธุรกิจใน PM-INFO)<br>
@@ -31,9 +35,9 @@
   <button class="btn" id="b-ind">🔍 ดูรายการก่อนจัดหมวด</button>
   <div id="ind-box" style="margin-top:10px"></div>
 </main>
-<script src="js/config.js?v=20261222z"></script>
-<script src="js/api.js?v=20261222z"></script>
-<script src="js/auth.js?v=20261222z"></script>
+<script src="js/config.js?v=20261223a"></script>
+<script src="js/api.js?v=20261223a"></script>
+<script src="js/auth.js?v=20261223a"></script>
 <script>
 (async function () {
   const me = Auth.require(['admin']);
@@ -131,8 +135,28 @@
     };
   }
 
-  document.getElementById('b-reload').onclick = () => { last = {}; load(true); };
-  load();
+  // ---------- สำรองข้อมูล ----------
+  const bkBox = document.getElementById('bk-box');
+  function drawBk(r) {
+    if (!r.success) { bkBox.innerHTML = `<p style="color:var(--bad)">${/ไม่รู้จักคำสั่ง/.test(r.message || '') ? 'ต้อง Deploy Code.gs เวอร์ชันใหม่ (v33) ก่อน' : esc(r.message)}</p>`; return; }
+    const t = s => new Date(String(s).replace(' ', 'T')).getTime(), l = r.last, day = l ? (t(r.now) - t(l.at)) / 864e5 : null;
+    const timer = r.warm_at && t(r.now) - t(r.warm_at) < 10 * 36e5;       // ตัวตั้งเวลาทุก 4 ชม. ยังเดินอยู่ไหม
+    bkBox.innerHTML = `${l ? `<p style="margin:4px 0;font-weight:600;color:${day > 9 ? 'var(--bad)' : 'var(--ok)'}">${day > 9 ? '⚠️ ไม่ได้สำรองมา ' + Math.floor(day) + ' วัน' : '✅ สำรองล่าสุด'} · ${th(l.at)} · ${Number(l.quotes).toLocaleString()} ใบ · ${l.tabs} แท็บ <span class="mut">(${esc(l.by)})</span></p>`
+        : '<p style="margin:4px 0;color:var(--warn);font-weight:600">ยังไม่เคยสำรอง — กดปุ่มด้านล่างเพื่อเก็บชุดแรกได้เลย</p>'}
+      ${r.err ? `<p style="margin:4px 0;color:var(--bad)">❌ รอบล่าสุดไม่สำเร็จ: ${esc(r.err)} · ระบบจะลองใหม่เองทุก 4 ชม.</p>` : ''}
+      ${timer ? '' : '<p style="margin:4px 0;color:var(--bad)">⚠️ ตัวตั้งเวลาอัตโนมัติไม่ทำงาน — กดสำรองเองไปก่อน แล้วแจ้งผู้พัฒนา</p>'}
+      <button class="btn btn-primary" id="b-bk">💾 สำรองตอนนี้</button>
+      ${r.url ? ` <a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener" title="เปิดได้เฉพาะบัญชี Google เจ้าของระบบ">📂 เปิดโฟลเดอร์สำเนา${r.count != null ? ` (${r.count})` : ''}</a>` : ''}`;
+    document.getElementById('b-bk').onclick = async () => {
+      const x = await Api.call('backupNow', {}, { label: 'กำลังสำรองและตรวจข้อมูล...', timeout: 180000 });
+      if (!x.success) return UI.alert(x.message);
+      drawBk(x); UI.toast('สำรองเรียบร้อย ✓');
+    };
+  }
+  const loadBk = async () => drawBk(await Api.call('backupStatus', {}, { silent: true }));
+
+  document.getElementById('b-reload').onclick = () => { last = {}; load(true); loadBk(); };
+  load(); loadBk();
 })();
 </script>
 </body>
