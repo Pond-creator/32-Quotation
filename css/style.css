@@ -407,6 +407,7 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .att-h.warn { color: #b45309; background: #fff8ef; border: 1px solid #ffb74d; border-radius: 9px; padding: 8px 10px; }
 .att-row.old { background: #fff5f5; border-color: #f3b4b4; color: #b71c1c; }
 .att-row.old:hover { background: #ffecec; border-color: #c62828; }
+.att-btn { color: #1b7a2c; border-color: #81c784; background: #e8f5e9; }   /* ใบลูกค้าเซ็นฉบับล่าสุด = เขียว · ฉบับเก่า = แดง (บรรทัดถัดไป) */
 .att-btn.old, .sg-old { color: #c62828; border-color: #f3b4b4; background: #fff5f5; }
 .pv-go { background: #1e6fd9; color: #fff !important; border: 1px solid #1e6fd9; text-decoration: none; }
 .pv-go:hover { background: #1658ad; }
