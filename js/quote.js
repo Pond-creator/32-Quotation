@@ -12,7 +12,7 @@
   const paper = document.getElementById('paper');
   const bar = document.getElementById('action-bar');
   const fileInput = document.getElementById('file-img');
-  let q = null, mode = 'edit', dirty = false, customers = [], imgTarget = -1, imgSlot = 1, mySign = null;
+  let q = null, mode = 'edit', dirty = false, customers = [], imgTarget = -1, imgSlot = 1, mySign = null, mySignId = '', mySignN = 0;   // mySign: null = ยังโหลดไม่เสร็จ/โหลดไม่ได้ · '' = ยังไม่เคยมีลายเซ็น
   // ✅ อนุมัติโดย Manager: ใบที่รออนุมัติ → เซลล์ดูตัวอย่าง/จัดหน้าได้ แต่พิมพ์ไม่ได้ (Manager/ผู้ดูแลพิมพ์ได้)
   const approver = Auth.approver(user);
   const printLocked = () => !!(q && q.original_doc_no) && q.appr === 'wait' && !approver;
@@ -103,9 +103,8 @@
     });
   }
   if ((mode === 'edit' && !Auth.ro(user)) || approver) {     // ลายเซ็นของฉัน (จำไว้ในแท็บ) · ใบใหม่ที่มีลายเซ็นแล้ว = ใส่ให้เลย · Manager ใช้เซ็นอนุมัติ
-    Api.call('getSign', {}, { silent: true, cache: true }).then(r => {
-      if (!r.success) return;
-      mySign = r.sign || '';
+    loadSign().then(ok => {
+      if (!ok) return;
       if (!q.original_doc_no && q.sign_on === undefined && mySign) { q.sign_on = true; q.sign_data = mySign; render(); }
       else renderTools();
     });
@@ -204,7 +203,26 @@
   }
 
   // ---------------- ✍️ Manager เซ็นอนุมัติ (เซ็นบนจอ / แนบรูป / ใช้ลายเซ็นเดิม) · ยกเลิกอนุมัติได้ ----------------
+  // ลายเซ็นของฉัน: เรียกซ้ำระหว่างโหลด = รอรอบเดิม ไม่ยิงซ้ำ
+  function loadSign() {
+    if (!loadSign.p) {
+      const set = r => { mySign = r.sign || ''; mySignId = r.id || ''; mySignN = r.count || 0; };
+      loadSign.p = Api.call('getSign', {}, { silent: true, cache: true, onFresh: set }).then(r => { loadSign.p = null; if (r.success) set(r); return r.success; });
+    }
+    return loadSign.p;
+  }
+  // รอจนรู้แน่ว่ามีลายเซ็นหรือไม่ ก่อนเปิดหน้าต่างเซ็น (เดิมเปิดเลย → ลายเซ็นดูเหมือนหาย)
+  async function waitSign() {
+    if (mySign !== null) return true;
+    UI.toast('⏳ กำลังโหลดลายเซ็นของคุณ...');
+    if (await loadSign() || await loadSign()) return true;
+    return UI.confirm('โหลดลายเซ็นที่บันทึกไว้ไม่สำเร็จ (ลายเซ็นเดิมไม่ได้หาย)\nกด "ยกเลิก" แล้วลองใหม่อีกครั้ง หรือเซ็นใหม่ตอนนี้เลยก็ได้', '✍️ เซ็นใหม่');
+  }
+
   async function openApprove() {
+    if (openApprove.busy) return;
+    openApprove.busy = true;
+    try { if (approver && q.original_doc_no && !dirty && q.appr !== 'ok' && !(await waitSign())) return; } finally { openApprove.busy = false; }
     if (!approver || !q.original_doc_no) return;
     if (dirty) { UI.alert('มีการแก้ไขที่ยังไม่บันทึก — กดบันทึกก่อน แล้วค่อยอนุมัติ'); return; }
     const after = r => {
@@ -227,7 +245,8 @@
     }
     const m = UI.modal(`<h3>✍️ เซ็นอนุมัติใบ ${esc(q.doc_no)}</h3>
       <p class="hint">${esc(q.customer_name)} · ยอดรวม <b>${Doc.money(q.total)}</b> บาท · เซลล์ ${esc(q.owner_name || '')}</p>
-      ${mySign ? `<label class="chk sig-use"><input type="radio" name="sg" value="old" checked> ใช้ลายเซ็นเดิมของฉัน <img src="${mySign}" alt="" style="max-height:44px;vertical-align:middle;margin-left:8px"></label>
+      ${mySign ? `<label class="chk sig-use"><input type="radio" name="sg" value="old" checked> ใช้ลายเซ็นล่าสุดของฉัน <img src="${mySign}" alt=""></label>
+      <div id="sig-olds"></div>${mySignN > 1 ? `<button class="btn btn-sm" id="sig-more">🗂️ เลือกลายเซ็นอื่นที่เคยใช้ (${mySignN - 1})</button>` : ''}
       <label class="chk sig-use"><input type="radio" name="sg" value="new"> เซ็นใหม่ / แนบรูปลายเซ็น</label>` : '<p class="mut">เซ็นในกรอบด้วยเมาส์หรือนิ้ว หรือแนบรูปลายเซ็น (พื้นขาว) · ระบบจำไว้ใช้ครั้งต่อไป</p>'}
       <div id="sig-new"${mySign ? ' style="display:none"' : ''}>
         <canvas id="sig-c" class="sig-pad" width="600" height="220"></canvas>
@@ -236,7 +255,7 @@
       </div>
       <label class="chk appr-ok-chk" style="margin-top:12px;font-weight:600"><input type="checkbox" id="ap-ok"> ✅ ตรวจแล้ว อนุมัติใบเสนอราคานี้</label>
       <p class="err" id="sig-err"></p>
-      <div class="modal-actions"><button class="btn" id="sig-no">ยกเลิก</button><button class="btn btn-primary" id="sig-ok" disabled>✅ อนุมัติ</button></div>`, { cls: 'wide' });
+      <div class="modal-actions"><button class="btn" id="sig-no">ยกเลิก</button><button class="btn btn-primary" id="sig-ok" disabled>✅ อนุมัติ</button></div>`, { cls: 'wide', sticky: true });   // sticky: เผลอกดนอกกรอบแล้วลายเซ็นที่เพิ่งเซ็นไม่หาย
     const $m = s => m.el.querySelector(s), err = t => $m('#sig-err').textContent = t;
     const c = $m('#sig-c'), g = c.getContext('2d');
     let drawn = false, last = null;
@@ -255,14 +274,27 @@
     const fi = $m('#sig-f');
     $m('#sig-up').onclick = () => fi.click();
     fi.onchange = () => {
-      const file = fi.files[0]; if (!file) return;
+      const file = fi.files[0]; fi.value = ''; if (!file) return;     // ล้างค่า → เลือกไฟล์เดิมซ้ำได้
       const img = new Image();
+      img.onerror = () => err('เปิดรูปนี้ไม่ได้ — ใช้ไฟล์ JPG หรือ PNG');
       img.onload = () => { clear(); const s = Math.min(c.width / img.width, c.height / img.height); const w = img.width * s, h = img.height * s;
         g.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h); drawn = true; URL.revokeObjectURL(img.src); };
       img.src = URL.createObjectURL(file);
     };
-    const useOld = () => { const r = m.el.querySelector('input[name=sg]:checked'); return !!(r && r.value === 'old'); };
-    m.el.querySelectorAll('input[name=sg]').forEach(r => r.onchange = () => { $m('#sig-new').style.display = useOld() ? 'none' : ''; });
+    const picked = () => { const r = m.el.querySelector('input[name=sg]:checked'); return r ? r.value : 'new'; };
+    const useOld = () => picked() !== 'new';
+    const curId = mySignId;
+    m.el.addEventListener('change', e => { if (e.target.name === 'sg') { $m('#sig-new').style.display = useOld() ? 'none' : ''; err(''); } });
+    const more = $m('#sig-more');
+    if (more) more.onclick = async () => {       // โหลดรูปเฉพาะตอนอยากเลือก (หน้าต่างอนุมัติจะได้ไม่ช้า)
+      more.disabled = true; more.textContent = '⏳ กำลังโหลด...';
+      const r = await Api.call('getSigns', {}, { silent: true });
+      if (!m.el.isConnected) return;
+      if (!r.success) { more.disabled = false; more.textContent = '🗂️ โหลดไม่สำเร็จ กดลองใหม่'; return; }
+      more.remove();
+      $m('#sig-olds').innerHTML = r.signs.filter(x => x.id !== curId).map(x => `<label class="chk sig-use"><input type="radio" name="sg" value="${esc(x.id)}"> ลายเซ็นที่เคยใช้${x.at ? ' ' + esc(fmtTs(x.at)) : ''} <img src="${x.img}" alt=""></label>`).join('')
+        || '<p class="mut">ไม่มีลายเซ็นอื่น</p>';
+    };
     $m('#ap-ok').onchange = () => { $m('#sig-ok').disabled = !$m('#ap-ok').checked; };
     $m('#sig-no').onclick = m.close;
     $m('#sig-ok').onclick = async () => {
@@ -272,8 +304,9 @@
         image = cleanSign(c);
         if (!image) { err('ไม่พบเส้นลายเซ็นในกรอบ'); return; }
       }
-      const r = await Api.call('approveQuote', { doc_no: q.doc_no, image, updated_at: q.updated_at }, { label: 'กำลังอนุมัติ...' });
-      if (r.success && image) { mySign = image; Api.clearCache(); }
+      const sid = image ? '' : picked() === 'old' ? curId : picked();      // ส่งลายเซ็นที่เห็นบนจอไปตรงๆ
+      const r = await Api.call('approveQuote', { doc_no: q.doc_no, image, sign_id: sid, updated_at: q.updated_at }, { label: 'กำลังอนุมัติ...' });
+      if (r.success && (image || sid !== curId)) { Api.clearCache(); mySign = null; loadSign(); }     // ที่เพิ่งใช้ = ลายเซ็นล่าสุด
       m.close();
       if (after(r)) approvedDialog();
     };
@@ -364,7 +397,7 @@
           <button class="btn btn-sm" id="sig-up">📁 อัปโหลดรูป</button><input type="file" id="sig-f" accept="image/*" style="display:none">
           ${mySign ? '<button class="btn btn-sm" id="sig-del" style="margin-left:auto;color:var(--bad)">🗑️ ลบลายเซ็น</button>' : ''}</div>
         <p class="err" id="sig-err"></p>
-        <div class="modal-actions"><button class="btn" id="sig-no">ยกเลิก</button><button class="btn btn-primary" id="sig-ok">บันทึกลายเซ็น</button></div>`, { cls: 'wide' });
+        <div class="modal-actions"><button class="btn" id="sig-no">ยกเลิก</button><button class="btn btn-primary" id="sig-ok">บันทึกลายเซ็น</button></div>`, { cls: 'wide', sticky: true });
       const c = m.el.querySelector('#sig-c'), g = c.getContext('2d');
       let drawn = false, last = null;
       const clear = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); drawn = false; };
@@ -382,8 +415,9 @@
       const fi = m.el.querySelector('#sig-f');
       m.el.querySelector('#sig-up').onclick = () => fi.click();
       fi.onchange = () => {
-        const file = fi.files[0]; if (!file) return;
+        const file = fi.files[0]; fi.value = ''; if (!file) return;
         const img = new Image();
+        img.onerror = () => { m.el.querySelector('#sig-err').textContent = 'เปิดรูปนี้ไม่ได้ — ใช้ไฟล์ JPG หรือ PNG'; };
         img.onload = () => { clear(); const s = Math.min(c.width / img.width, c.height / img.height); const w = img.width * s, h = img.height * s;
           g.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h); drawn = true; URL.revokeObjectURL(img.src); };
         img.src = URL.createObjectURL(file);
@@ -403,7 +437,7 @@
         if (!data) { m.el.querySelector('#sig-err').textContent = 'ไม่พบเส้นลายเซ็นในกรอบ'; return; }
         const r = await Api.call('setSign', { image: data }, { label: 'กำลังบันทึกลายเซ็น...' });
         if (!r.success) { m.el.querySelector('#sig-err').textContent = r.message; return; }
-        mySign = r.sign; Api.clearCache();
+        mySign = r.sign; mySignId = r.id || ''; Api.clearCache();
         if (isMine()) { q.sign_on = true; q.sign_data = mySign; touch(); }
         render(); UI.toast('บันทึกลายเซ็นแล้ว ✓'); finish(true);
       };
@@ -450,13 +484,13 @@
     if (f) f.onclick = openForms;
     const sg = el.querySelector('#t-sign');
     if (sg) sg.onchange = async () => {
-      if (sg.checked && isMine() && !mySign) { sg.checked = false; if (!(await openSign())) return; sg.checked = true; }
+      if (sg.checked && isMine() && !mySign) { sg.checked = false; if (!(await waitSign())) return; if (mySign) { q.sign_on = true; q.sign_data = mySign; touch(); render(); return; } if (!(await openSign())) return; sg.checked = true; }
       q.sign_on = sg.checked;
       if (q.sign_on && isMine() && mySign) q.sign_data = mySign;
       touch(); render();
     };
     const ss = el.querySelector('#t-signset');
-    if (ss) ss.onclick = openSign;
+    if (ss) ss.onclick = async () => { if (await waitSign()) openSign(); };
     const rv = el.querySelector('#t-revs');
     if (rv) rv.onclick = openRevs;
   }
@@ -1017,6 +1051,9 @@
 
   // ---------------- พิมพ์ A4 ----------------
   async function printDoc(doc) {
+    // ลายเซ็นโหลดมาไม่ครบ → ไม่ปล่อยให้พิมพ์ใบที่ช่องเซ็นว่างโดยไม่รู้ตัว
+    const miss = [doc.sign_on && !doc.sign_data ? 'เซลล์' : '', doc.appr === 'ok' && !doc.appr_sign_data ? 'Manager' : ''].filter(Boolean).join(' และ ');
+    if (miss && !await UI.confirm(`รูปลายเซ็น${miss}โหลดมาไม่สำเร็จ (ยังอยู่ในระบบ ไม่ได้หาย)\nกด "ยกเลิก" แล้วเปิดใบนี้ใหม่อีกครั้งก่อนพิมพ์`, 'พิมพ์ต่อโดยไม่มีลายเซ็น')) return;
     const area = document.getElementById('print-area');
     area.innerHTML = Doc.render(doc, doc.template, 'print');
     const hide = doc.template && doc.template.hide_docno;   // 🏛️ ไม่พิมพ์เลขที่ → ไม่ใส่เลขที่มุมกระดาษ/ชื่อไฟล์ด้วย

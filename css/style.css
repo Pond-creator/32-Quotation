@@ -368,6 +368,7 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .btn-appr { background: #1e6fd9; color: #fff; border-color: #1e6fd9; font-weight: 600; }
 .btn-appr:hover { background: #165bb5; }
 .sig-use, .appr-ok-chk { display: flex !important; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+.sig-use img { max-height: 44px; max-width: 180px; margin-left: 8px; }
 .sig-use input, .appr-ok-chk input { width: auto !important; margin: 0 !important; flex: none; transform: scale(1.25); }
 .appr-ok-chk { padding: 8px 10px; background: #e8f5e9; border: 1px solid #81c784; border-radius: 8px; }
 .appr-done { background: #fdecea; color: #b71c1c; border: 1px solid #ef9a9a; }
