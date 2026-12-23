@@ -157,11 +157,11 @@ const Doc = (() => {
         <div class="h-seller">${mode === 'edit' ? field(mode, q, 'seller_line', { cls: 'center plain' }) : esc(q.seller_line)}</div>
         <div class="h-title">${fixed(mode, tpl.title, 'title')}</div>
       </div>
-      <table class="info"><colgroup><col style="width:20%"><col style="width:31%"><col style="width:5%"><col style="width:21%"><col style="width:23%"></colgroup><tbody>
+      <table class="info"><colgroup><col style="width:23%"><col style="width:30%"><col style="width:3%"><col style="width:21%"><col style="width:23%"></colgroup><tbody>
         <tr><th>CUSTOMER NAME/ชื่อลูกค้า</th><td colspan="2">${field(mode, q, 'customer_name', { list: 'dl-customers', ph: 'ชื่อบริษัทลูกค้า' })}</td>
-            <th>Doc No./เลขที่เอกสาร</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}${revTxt(q) ? `<b class="rev-tag">${revTxt(q).trim()}</b>` : ''}<small id="docno-hint"></small></div>` : hideNo ? ': ' : field(mode, q, 'doc_no', { prefix: ': ', show: v => v + revTxt(q) })}</td></tr>
+            <th>${hideNo ? '' : 'Doc No./เลขที่เอกสาร'}</th><td>${mode === 'edit' ? `<div class="docno-wrap">${field(mode, q, 'doc_no')}${revTxt(q) ? `<b class="rev-tag">${revTxt(q).trim()}</b>` : ''}<small id="docno-hint"></small></div>` : hideNo ? '' : field(mode, q, 'doc_no', { prefix: ': ', show: v => v + revTxt(q) })}</td></tr>
         <tr><th>ADDRESS/ ที่อยู่</th><td colspan="2" class="addr">${field(mode, q, 'address', { area: true, rows: 2, cls: 'pre' })}</td>
-            <th>DATE/วันที่</th><td>${hideNo ? ': ' : field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
+            <th>${hideNo ? '' : 'DATE/วันที่'}</th><td>${hideNo ? '' : field(mode, q, 'doc_date', { type: 'date', show: dmy, prefix: ': ' })}</td></tr>
         <tr><th>TAX ID/เลขประจำตัวผู้เสียภาษี</th><td colspan="2">${field(mode, q, 'tax_id', { ph: '13 หลัก' })}</td>${mode === 'edit'
           ? `<th class="ind-lbl">ประเภทธุรกิจลูกค้า <b>*</b><small>ไม่พิมพ์ลงใบ</small></th><td><select class="f ind" data-k="industry"><option value="">${q.industry && !IND.includes(q.industry) ? `เลือกหมวดใหม่ (เดิม: ${esc(q.industry)})` : 'เลือกประเภท'}</option>${IND.map(x => `<option${x === q.industry ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></td>`
           : '<th></th><td></td>'}</tr>
@@ -227,7 +227,13 @@ const Doc = (() => {
       if (H * s <= PH || s <= 0.3) break;
       s = Math.max(0.3, PH / H * 0.995);
     }
-    doc.style.zoom = s;
+    // วัดซ้ำหลังย่อจริง: เส้น/ตัวอักษรถูกปัดเศษตอนย่อ ทำให้สูงเกินที่คำนวณนิดเดียวแล้วล้นเป็น 2 หน้า → ย่อเพิ่มทีละนิดจนพอดี
+    for (let i = 0; i < 12; i++) {
+      doc.style.zoom = s; doc.style.width = (W / s) + 'px';
+      const r = doc.getBoundingClientRect(), k = Math.abs(r.width - W) < 2 ? 1 : s;      // เบราว์เซอร์รุ่นเก่าคืนขนาดก่อนย่อ
+      if (r.height * k <= PH - 3 || s <= 0.3) break;
+      s = Math.max(0.3, s * Math.min(0.995, (PH - 3) / (r.height * k)));
+    }
     return s;
   }
 

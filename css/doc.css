@@ -28,6 +28,11 @@
 .info { border: 1px solid #000; border-bottom: 0; }
 .info th { font-weight: 400; text-align: right; font-size: 8.5pt; line-height: 1.15; padding-right: 3px; }
 .info td { font-size: 10.5pt; }
+/* ใบพิมพ์/PDF: ทุกบรรทัดสูงเท่ากัน · หัวข้ออยู่ตรงบรรทัดแรกของข้อความ (ไม่ใช้ baseline เพราะตอนพิมพ์ Chrome วางเพี้ยน) */
+.doc:not(.edit) .info tr { height: 21px; }
+.doc:not(.edit) .info th, .doc:not(.edit) .info td { vertical-align: top; line-height: 17px; }
+.doc:not(.edit) .info th { white-space: nowrap; position: relative; top: 1px; }
+.doc:not(.edit) .info th:first-child::after { content: ' :'; }
 .info tr:first-child td, .info tr:first-child th { padding-top: 5px; }
 .info tr:last-child td, .info tr:last-child th { padding-bottom: 5px; }
 
