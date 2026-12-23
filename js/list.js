@@ -635,18 +635,37 @@
   }
 
   // ---------- รีเฟรชเอง (เฉพาะหน้ารายการ · หน้ากรอกใบไม่ถูกแตะ) ----------
-  // Manager/ผู้ดูแล: ทุก 2 นาที + ตอนสลับกลับมาหน้านี้ · วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน
+  // Manager/ผู้ดูแล: ทุก 1 นาที + ตอนสลับกลับมาหน้านี้ · วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน
+  //   อยู่แท็บอื่น/ย่อจอ: ทุก 3 นาที ไม่เกิน 4 ชม. (ให้เลข (n) บนแท็บขึ้นเอง) · มีใบใหม่ = แถบส้มค้างไว้จนกดดู/ปิด
   // เซลล์: เช็กเฉพาะตอนมีใบรออนุมัติค้าง (ทุก 3 นาที) · วาดใหม่เฉพาะเมื่อมีใบที่เพิ่งได้รับอนุมัติ · ไม่มีใบค้าง = ไม่เช็กเลย
-  // หยุดเมื่อ: ไม่ได้เปิดหน้านี้อยู่ · ไม่มีการขยับเกิน 30 นาที (ไม่กินโควต้า + เซสชันหมดอายุตามปกติ) · มีป็อปอัพ/กำลังเลือก/กำลังพิมพ์
+  // หยุดเมื่อ: เซลล์ไม่ได้เปิดหน้านี้อยู่ · ไม่มีการขยับเกิน 30 นาที (ไม่กินโควต้า + เซสชันหมดอายุตามปกติ) · มีป็อปอัพ/กำลังเลือก/กำลังพิมพ์
   if (Auth.approver(user) || user.role === 'sales') {
-    const boss = Auth.approver(user), EVERY = boss ? 120000 : 180000, IDLE = 30 * 60000, title0 = document.title;
+    const boss = Auth.approver(user), every = () => boss && !document.hidden ? 60000 : 180000, idle = () => (document.hidden ? 240 : 30) * 60000, title0 = document.title;
     let lastPull = Date.now(), lastMove = Date.now(), running = false;
     const waiting = () => all.filter(q => q.appr === 'wait' && q.status !== 'cancel').map(q => q.doc_no);
     const sig = l => JSON.stringify(l.map(q => [q.doc_no, q.status, q.appr, q.updated_at, q.saved_at, q.so_ref, q.rev_no, (q.signed || []).length]));
     const busy = () => pulling || document.querySelector('.modal-back') || (Date.now() - lastMove < 10000 && /^(SELECT|INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || ''));
     const mark = () => { if (!boss) return; const n = waiting().length; document.title = (n ? `(${n}) ` : '') + title0; };
+    // แถบส้ม "มีใบใหม่รออนุมัติ" (Manager) — ค้างไว้จนกดดูหรือปิด · ใบที่อนุมัติ/ยกเลิกไปแล้วหลุดออกเอง
+    const news = new Set();
+    let bar = null;
+    const banner = ring => {
+      const w = new Set(waiting()); news.forEach(n => { if (!w.has(n)) news.delete(n); });
+      if (!news.size) { if (bar) bar.remove(); bar = null; return; }
+      if (!bar) { bar = document.createElement('div'); bar.className = 'appr-bar'; bar.setAttribute('role', 'status'); document.body.appendChild(bar); }
+      const one = news.size === 1 && all.find(q => news.has(q.doc_no));
+      bar.innerHTML = `<span class="tx">🟠 <b>มีใบใหม่รออนุมัติ${one ? '' : ` ${news.size} ใบ`}</b><small>${one ? `${esc(one.doc_no)} · ${esc(one.customer_name)}` : [...news].map(esc).join(' · ')}</small></span><button class="btn go">เปิดดู</button><button class="x" title="ปิด">✕</button>`;
+      const off = () => { news.clear(); banner(); };
+      bar.querySelector('.x').onclick = off;
+      bar.querySelector('.go').onclick = () => {
+        if (one) { location.href = 'quote.html?doc=' + encodeURIComponent(one.doc_no); return; }
+        off(); $('f-status').value = 'appr'; setTab('list', true); draw(); window.scrollTo(0, 0);
+      };
+      const b = ring && document.querySelector('.bell');
+      if (b) { b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring'); }
+    };
     const auto = async () => {
-      if (running || document.hidden || !all.length || Date.now() - lastMove > IDLE || busy() || (!boss && !waiting().length)) return;
+      if (running || (document.hidden && !boss) || !all.length || Date.now() - lastMove > idle() || busy() || (!boss && !waiting().length)) return;
       running = true; lastPull = Date.now();
       const y = Number($('f-year').value) || '', was = sig(all), before = new Set(waiting());
       const r = await Api.call('listQuotes', { year: y }, { silent: true, cache: true, fresh: true });
@@ -658,13 +677,13 @@
       if (!boss && !okNow.length) return;
       const top = window.scrollY;
       applyList(r, y); window.scrollTo(0, top); mark();
-      const add = waiting().filter(n => !before.has(n)).length;
+      const add = waiting().filter(n => !before.has(n));
       if (!boss) UI.toast(`🟢 Manager อนุมัติแล้ว ${okNow.length === 1 ? okNow[0] : okNow.length + ' ใบ'} · พิมพ์ส่งลูกค้าได้`);
-      else if (add) UI.toast(`🟠 มีใบใหม่รออนุมัติ ${add} ใบ`);
+      else { add.forEach(n => news.add(n)); banner(add.length > 0); }
     };
     ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { lastMove = Date.now(); }, { passive: true }));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastMove = Date.now(); if (Date.now() - lastPull > 20000) auto(); } });
-    setInterval(() => { mark(); if (Date.now() - lastPull >= EVERY) auto(); }, 15000);
+    setInterval(() => { mark(); if (Date.now() - lastPull >= every()) auto(); }, 15000);
   }
 
   if (new URLSearchParams(location.search).get('f') === 'appr') {     // มาจากป็อปอัพหลังอนุมัติ → เปิดมาเห็นใบที่ยังรอเลย
