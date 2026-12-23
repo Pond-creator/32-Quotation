@@ -410,6 +410,9 @@ table.grid th.st-hot small { font-weight: 600; opacity: .95; }
 .att-btn.old, .sg-old { color: #c62828; border-color: #f3b4b4; background: #fff5f5; }
 .pv-go { background: #1e6fd9; color: #fff !important; border: 1px solid #1e6fd9; text-decoration: none; }
 .pv-go:hover { background: #1658ad; }
+.pdf-go { background: #fff; color: #1e6fd9; border: 1px solid #1e6fd9; font-family: inherit; font-size: 12px; line-height: inherit; cursor: pointer; }
+.pdf-go:hover { background: #eaf2ff; }
+.pdf-go:disabled { opacity: .5; cursor: wait; }
 .card.flt.late { background: #fff4f4; border-color: #ef9a9a; }
 .card.flt.late .v { color: #c62828; }
 .late-tag { background: #fdecea; color: #b71c1c; font-weight: 600; margin-top: 4px; }

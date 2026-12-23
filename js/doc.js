@@ -300,6 +300,9 @@ const Doc = (() => {
     return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}.${p2(d.getMinutes())} น.`;
   }
 
+  // ลายเซ็นที่ควรมีแต่รูปโหลดมาไม่ครบ → คืนชื่อ (ว่าง = ครบ)
+  const signMiss = q => [q.sign_on && !q.sign_data ? 'เซลล์' : '', q.appr === 'ok' && !q.appr_sign_data ? 'Manager' : ''].filter(Boolean).join(' และ ');
+
   function pageFooter(docNo) {
     let st = document.getElementById('page-doc-style');
     if (!st) { st = document.createElement('style'); st.id = 'page-doc-style'; document.head.appendChild(st); }
@@ -307,5 +310,5 @@ const Doc = (() => {
     st.textContent = `@page { @bottom-left { content: "${safe}"; font-family: 'Sarabun', Tahoma, sans-serif; font-size: 8pt; color: #555; } }`;
   }
 
-  return { IND, render, itemRow, pageFooter, fitOne, imgsReady, flow, pinFoot, layoutPrint, docLabel, revTxt, stamp, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
+  return { IND, signMiss, render, itemRow, pageFooter, fitOne, imgsReady, flow, pinFoot, layoutPrint, docLabel, revTxt, stamp, img2Css, calc, bahtText, money, price, num, dmy, applyCols, imgCol, baseOf, BASE, IMG_MIN, IMG_MAX };
 })();

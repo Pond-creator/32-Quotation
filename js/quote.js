@@ -325,6 +325,7 @@
         <label class="chk pv-fit" title="ย่อทั้งใบให้พอดีกระดาษ A4 หน้าเดียว (ตัวหนังสือ/รูปจะเล็กลงตามสัดส่วน) · ตอนพิมพ์ใช้ตามนี้"><input type="checkbox" id="pv-fit"${q.template.fit1 ? ' checked' : ''}> 📄 บีบให้อยู่หน้าเดียว (A4)</label>
         <span class="sp"></span>
         <button class="btn" data-x>${ed ? '✏️ กลับไปแก้' : pvOnly ? '← กลับหน้ารายการ' : '✕ ปิด'}</button>
+        ${!ed && !printLocked() ? '<button class="btn" data-pdf title="ได้ไฟล์ PDF ลงเครื่อง ส่งลูกค้าได้เลย">⬇️ โหลด PDF</button>' : ''}
         <button class="btn btn-primary" data-print${!dirty && printLocked() ? ' disabled title="ใบนี้รอ Manager เซ็นอนุมัติก่อน ถึงพิมพ์ได้"' : ''}>${!dirty && printLocked() ? '🔒 รอ Manager อนุมัติ' : '🖨️ พิมพ์'}</button></div>
       ${ed ? '<p class="pv-hint">ชี้ที่บรรทัดเงื่อนไขแล้วกด <b class="pv-x">✕</b> = ลบบรรทัดนั้นออกจากใบนี้ · เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>' : '<p class="pv-hint">เส้นแดง = ตัดขึ้นหน้าใหม่ (โดยประมาณ)</p>'}
       <div class="pv-scroll"><div class="pv-paper print-like" id="pv-paper"></div></div>`;
@@ -349,6 +350,7 @@
       if (!pvOnly) return close();
       if (/\/list\.html/.test(document.referrer) && history.length > 1) history.back(); else location.href = 'list.html';   // กลับไปที่เดิม ตัวกรองไม่หาย
     };
+    const pf = ov.querySelector('[data-pdf]'); if (pf) pf.onclick = () => Pdf.save(q);
     ov.querySelector('[data-print]').onclick = () => { if (!pvOnly) close(); ed ? savePrint() : (printLocked() ? null : printDoc(q)); };   // มาจากหน้ารายการ: พิมพ์แล้วตัวอย่างยังอยู่ กดกลับได้เลย
     ov.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
       q.template.sign_gap = Math.max(-3, Math.min(90, Doc.num(q.template.sign_gap) + Number(b.dataset.g)));
@@ -1052,7 +1054,7 @@
   // ---------------- พิมพ์ A4 ----------------
   async function printDoc(doc) {
     // ลายเซ็นโหลดมาไม่ครบ → ไม่ปล่อยให้พิมพ์ใบที่ช่องเซ็นว่างโดยไม่รู้ตัว
-    const miss = [doc.sign_on && !doc.sign_data ? 'เซลล์' : '', doc.appr === 'ok' && !doc.appr_sign_data ? 'Manager' : ''].filter(Boolean).join(' และ ');
+    const miss = Doc.signMiss(doc);
     if (miss && !await UI.confirm(`รูปลายเซ็น${miss}โหลดมาไม่สำเร็จ (ยังอยู่ในระบบ ไม่ได้หาย)\nกด "ยกเลิก" แล้วเปิดใบนี้ใหม่อีกครั้งก่อนพิมพ์`, 'พิมพ์ต่อโดยไม่มีลายเซ็น')) return;
     const area = document.getElementById('print-area');
     area.innerHTML = Doc.render(doc, doc.template, 'print');

@@ -389,7 +389,7 @@
       ${rows.map(q => `<tr>
         <td class="nowrap"><a href="quote.html?doc=${encodeURIComponent(q.doc_no)}"><b>${esc(q.doc_no)}</b></a>${q.rev_no ? ` <span class="tag tag-rev" title="แก้หลังจบงาน (ลูกค้าเซ็น/ไม่ได้งานแล้ว) มา ${q.rev_no} ครั้ง">rev.${String(q.rev_no).padStart(2, '0')}</span>` : ''}
           <div>${q.appr === 'wait' ? '<span class="appr appr-wait" title="Manager ต้องเซ็นอนุมัติก่อน ถึงพิมพ์ส่งลูกค้าได้">🟠 รอ Manager อนุมัติ</span>'
-            : q.appr === 'ok' ? `<span class="appr appr-ok" title="อนุมัติโดย ${esc(q.approved_by || '')}">🟢 อนุมัติแล้ว</span>${q.status === 'cancel' ? '' : ` <a class="appr pv-go" href="quote.html?doc=${encodeURIComponent(q.doc_no)}&pv=1" title="เปิดดูเอกสารฉบับล่าสุดที่อนุมัติแล้ว · พิมพ์ได้เลย">👁️ ดู/พิมพ์</a>`}` : '<span class="appr appr-pre" title="ใบที่ออกก่อนขึ้นระบบจริง (ปี 2026) ถือว่าอนุมัติแล้ว">✓ ก่อนขึ้นระบบ</span>'}</div>
+            : q.appr === 'ok' ? `<span class="appr appr-ok" title="อนุมัติโดย ${esc(q.approved_by || '')}">🟢 อนุมัติแล้ว</span>${q.status === 'cancel' ? '' : ` <a class="appr pv-go" href="quote.html?doc=${encodeURIComponent(q.doc_no)}&pv=1" title="เปิดดูเอกสารฉบับล่าสุดที่อนุมัติแล้ว · พิมพ์ได้เลย">👁️ ดู/พิมพ์</a> <button class="appr pdf-go" data-pdf="${esc(q.doc_no)}" title="โหลดไฟล์ PDF ฉบับล่าสุดที่อนุมัติแล้ว ส่งลูกค้าได้เลย">⬇️ PDF</button>`}` : '<span class="appr appr-pre" title="ใบที่ออกก่อนขึ้นระบบจริง (ปี 2026) ถือว่าอนุมัติแล้ว">✓ ก่อนขึ้นระบบ</span>'}</div>
           ${q.hide_no || q.rev_count || q.no_vat ? `<div>${q.hide_no ? '<span class="tag" title="ใบพิมพ์ไม่แสดงเลขที่/วันที่ (ราชการ/ไม่ระบุ)">🏛️</span> ' : ''}${q.no_vat ? '<span class="tag" title="ใบนี้ไม่คิด VAT">🌏 ไม่มี VAT</span> ' : ''}${q.rev_count ? `<span class="tag" title="แก้ไขมาแล้ว ${q.rev_count} ครั้ง">แก้ ${q.rev_count}</span>` : ''}</div>` : ''}</td>
         <td class="nowrap">${Doc.dmy(q.doc_date)}</td>
         <td>${esc(q.customer_name)}${q.tax_id ? `<div class="mut">${esc(q.tax_id)}</div>` : ''}${isLate(q) && (q.contact || q.tel) ? `<div class="late-tel">📞 ${esc([q.contact, q.tel].filter(Boolean).join(' · '))}</div>` : ''}</td>
@@ -504,6 +504,19 @@
     }
     const v = e.target.closest('[data-vat]');
     if (v) { sessionStorage.setItem('qt_vat', v.dataset.vat); draw(); return; }
+    const pf = e.target.closest('[data-pdf]');
+    if (pf) {      // ดึงใบล่าสุดจากระบบทุกครั้ง (กันส่งฉบับเก่าให้ลูกค้า)
+      if (pf.disabled) return;
+      pf.disabled = true;
+      try {
+        const r = await Api.call('getQuote', { doc_no: pf.dataset.pdf }, { label: 'กำลังเปิดเอกสารล่าสุด...' });
+        if (!r.success) return void UI.alert(r.message);
+        if (r.quote.appr !== 'ok') return void UI.alert('ใบนี้เพิ่งถูกแก้ไข ต้องรอ Manager อนุมัติใหม่ก่อนส่งลูกค้า\nกด "โหลดใหม่" เพื่อดูสถานะล่าสุด');
+        if (r.quote.status === 'cancel') return void UI.alert('ใบนี้ถูกยกเลิกแล้ว');
+        await Pdf.save(r.quote);
+      } finally { pf.disabled = false; }
+      return;
+    }
     const sg = e.target.closest('[data-signed]');
     if (sg) {
       const q = all.find(x => x.doc_no === sg.dataset.signed); if (!q) return;

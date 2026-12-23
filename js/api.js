@@ -167,7 +167,7 @@ const Api = (() => {
   }
   function netStatus() { try { return JSON.parse(sessionStorage.getItem('qt_net') || 'null'); } catch (e) { return null; } }
 
-  return { call, useMock, netStatus, clearCache };
+  return { call, useMock, netStatus, clearCache, loader };
 })();
 
 // ติดตั้งเป็นแอปได้ (คอม/มือถือ) — sw.js ไม่แคชข้อมูลใดๆ
