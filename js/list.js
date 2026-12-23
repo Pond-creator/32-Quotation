@@ -8,6 +8,8 @@
 
   const $ = id => document.getElementById(id);
   const ST = { open: 'รอลูกค้าตอบ', won: 'ได้งาน', lost: 'ไม่ได้งาน', cancel: 'ยกเลิก' };
+  const pool = {};           // ข้อมูลที่โหลดแล้วแยกตามปี (ใช้กับกระดิ่ง)
+  let prevAsked = false;
   const stTxt = (q, k) => k === 'open' && q.appr === 'wait' ? 'รอ Manager' : ST[k] || k;      // ยังไม่อนุมัติ = ยังไม่ถึงมือลูกค้า
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const money = Doc.money;
@@ -116,6 +118,9 @@
   function applyList(r, year) {
     if (!r.success) { $('panel').innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
     all = r.quotes; why = r.why || null;
+    const py = Number(year) || 0;
+    if (py) delete pool[0];                      // ข้อมูลรายปีที่เพิ่งมาใหม่กว่าชุด "ทุกปี"
+    pool[py] = all;
     all.forEach(q => q.act = String((q.appr === 'ok' && q.approved_at) || q.saved_at || q.updated_at || q.created_at || ''));   // เวลาล่าสุดของใบ
     applyWd();
     const sel = $('f-year');
@@ -152,7 +157,19 @@
     });
   }
 
+  // 🔔 กระดิ่ง: ใช้ปีปัจจุบันเสมอ แม้จอเลือกดูปีเก่า · ม.ค.-ก.พ. รวมใบปีก่อนที่อาจยังค้างอนุมัติ (ดึงเงียบๆ ครั้งเดียว)
+  function bell() {
+    if (user.role === 'view') return;
+    const y = new Date().getFullYear(), list = pool[0] || [...(pool[y] || []), ...(pool[y - 1] || [])];
+    if (pool[0] || pool[y]) Bell.set(user, list);
+    if (!pool[0] && pool[y] && !pool[y - 1] && !prevAsked && new Date().getMonth() < 2) {
+      prevAsked = true;
+      Api.call('listQuotes', { year: y - 1 }, { silent: true, cache: true }).then(r => { if (r.success && !pool[y - 1]) { pool[y - 1] = r.quotes; bell(); } });
+    }
+  }
+
   function draw() {
+    bell();
     const rows = filtered();
     // การ์ดสรุป
     const sum = (arr, k) => arr.reduce((s, q) => s + (Number(q[k]) || 0), 0);

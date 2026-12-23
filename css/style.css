@@ -431,3 +431,20 @@ button.why-tag { cursor: pointer; } button.why-tag:hover { background: #dfe5ee; 
 .edit-rep { border-top: 10px solid var(--bg); } .edit-note { margin: 8px 14px 14px; font-size: 12.5px; }
 .lgd .mut { font-size: 13px; white-space: nowrap; }
 @media (max-width: 720px) { .edit-rep .lgd { flex: 1 1 100%; } }
+/* 🔔 กระดิ่งแจ้งเตือน */
+.bell { position: fixed; left: 14px; top: 50%; transform: translateY(-50%); z-index: 45; width: 50px; height: 50px; border-radius: 50%; border: 0; background: #64748b; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+.bell.new { background: #1f6fd6; } .bell.hot { background: #c0392b; }
+.bell .n { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; border-radius: 11px; padding: 0 5px; background: #fff; color: #1f6fd6; font-size: 12px; font-weight: 700; display: none; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.bell.hot .n { color: #c0392b; } .bell.new .n, .bell.hot .n { display: flex; }
+.bl-bg { position: fixed; inset: 0; z-index: 44; background: rgba(0,0,0,.18); display: none; } .bl-bg.show, .bl-pop.show { display: block; }
+.bl-pop { position: fixed; left: 76px; top: 50%; transform: translateY(-50%); z-index: 46; width: min(400px, calc(100vw - 92px)); max-height: min(76vh, 620px); overflow: auto; display: none; background: #fff; border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.28); padding: 0 12px 12px; }
+.bl-h { position: sticky; top: 0; background: #fff; display: flex; justify-content: space-between; align-items: center; padding: 11px 0 7px; font-size: 16px; z-index: 1; }
+.bl-x { border: 0; background: #eef1f6; border-radius: 50%; width: 30px; height: 30px; cursor: pointer; font-size: 14px; }
+.bl-g { font-weight: 700; font-size: 13.5px; color: #44506a; margin: 10px 0 5px; } .bl-g:first-of-type { margin-top: 2px; } .bl-g.hot { color: #b3261e; } .bl-g small { font-weight: 400; color: var(--mut); }
+.bl-i { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; margin-bottom: 5px; border-radius: 8px; background: #f6f8fb; color: inherit; text-decoration: none; font-size: 13.5px; line-height: 1.4; }
+.bl-i:hover { background: #e9eff9; } .bl-i.new { background: #e6f0fe; box-shadow: inset 3px 0 0 #1f6fd6; }
+.bl-i .tx { flex: 1; min-width: 0; } .bl-i small { display: block; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bl-i .tm { color: var(--mut); font-size: 12px; white-space: nowrap; }
+.bl-e { color: var(--mut); font-size: 13px; padding: 4px 2px; }
+@media (max-width: 1440px) { .bell { top: auto; bottom: 18px; transform: none; } .bl-pop { top: auto; bottom: 18px; transform: none; } }      /* ไม่มีที่ว่างข้างตาราง → มุมล่างซ้าย ไม่บังเลขที่ */
+@media (max-width: 560px) { .bl-pop { left: 10px; bottom: 78px; width: calc(100vw - 20px); max-height: 68vh; } }
+@media print { .bell, .bl-pop, .bl-bg { display: none !important; } }
