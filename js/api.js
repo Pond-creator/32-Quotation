@@ -63,6 +63,7 @@ const Api = (() => {
   const CP = 'qt_c:';
   // กด F5 / รีเฟรช = อยากได้ข้อมูลล่าสุด → ไม่ใช้ที่จำไว้ (เฉพาะการเปิดหน้าครั้งนั้น)
   const RELOAD = (() => { try { return performance.getEntriesByType('navigation')[0].type === 'reload'; } catch (e) { return false; } })();
+  let wrote = false;      // เปิดหน้านี้มาแล้วเคยบันทึกอะไรไหม (ปุ่มย้อนกลับใช้ตัดสินว่าต้องดึงของใหม่)
   function clearCache() { try { Object.keys(sessionStorage).filter(k => k.startsWith(CP)).forEach(k => sessionStorage.removeItem(k)); } catch (e) {} }
   function ckey(action, data) {
     const d = Object.assign({}, data); delete d.refresh;
@@ -103,7 +104,7 @@ const Api = (() => {
   }
 
   async function call(action, data = {}, opts = {}) {
-    if (!READ.includes(action)) clearCache();
+    if (!READ.includes(action)) { clearCache(); wrote = true; }
     if (opts.cache) {
       const key = ckey(action, data), sub = Object.assign({}, opts, { cache: false });
       const hit = !data.refresh && !opts.fresh && !RELOAD && await cget(key);
@@ -167,7 +168,7 @@ const Api = (() => {
   }
   function netStatus() { try { return JSON.parse(sessionStorage.getItem('qt_net') || 'null'); } catch (e) { return null; } }
 
-  return { call, useMock, netStatus, clearCache, loader };
+  return { call, useMock, netStatus, clearCache, loader, wrote: () => wrote };
 })();
 
 // ติดตั้งเป็นแอปได้ (คอม/มือถือ) — sw.js ไม่แคชข้อมูลใดๆ

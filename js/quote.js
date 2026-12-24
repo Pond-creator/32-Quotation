@@ -46,6 +46,15 @@
 
   // ---------------- เริ่มต้น ----------------
   const docParam = params.get('doc'), copyParam = params.get('copy');
+  // ← ย้อนกลับ: กลับหน้าที่กดเข้ามา · ยังไม่ได้บันทึกอะไร = ถอยกลับที่เดิม (ตัวกรอง/ตำแหน่งไม่หาย) · บันทึกแล้ว = เปิดใหม่ให้เห็นข้อมูลล่าสุด
+  // กรอกค้างอยู่ → ตัวเตือน "ยังไม่ได้บันทึก" ด้านล่างไฟล์ดักก่อนเสมอ
+  const qBack = document.getElementById('q-back');
+  const from = document.referrer.startsWith(location.origin + '/') && (/\/((?:list|customers|acts|issues)\.html)(?:[?#]|$)/.exec(document.referrer) || [])[1];
+  if (from) qBack.href = from;
+  qBack.addEventListener('click', e => {
+    if (!from || Api.wrote() || history.length < 2 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); history.back();
+  });
   let pvOnly = params.get('pv') === '1' && !!docParam;      // มาจากปุ่ม 👁️ ดู/พิมพ์ ในหน้ารายการ → เปิดตัวอย่างเลย แบบดูอย่างเดียว (กันเผลอแก้ใบที่อนุมัติแล้ว)
   if (docParam || copyParam) {
     const r = await Api.call('getQuote', { doc_no: docParam || copyParam }, { label: 'กำลังเปิดเอกสาร...' });
