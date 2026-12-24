@@ -456,3 +456,6 @@ button.why-tag { cursor: pointer; } button.why-tag:hover { background: #dfe5ee; 
 .bell.ring span:first-child { animation: bell-ring .6s ease-in-out 3; } @keyframes bell-ring { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(18deg); } 75% { transform: rotate(-18deg); } }
 @media (prefers-reduced-motion: reduce) { .bell.ring span:first-child { animation: none; } }
 @media print { .appr-bar { display: none !important; } }
+/* แบ่งหน้า + ดูใบเก่า */
+.list-foot { display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: center; align-items: center; padding: 12px; } .list-foot:empty { display: none; }
+.pager { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; } .pager .btn { min-width: 36px; justify-content: center; } .pager .on { background: #1f4fbf; border-color: #1f4fbf; color: #fff; } .pager .btn:disabled { opacity: .4; cursor: default; }

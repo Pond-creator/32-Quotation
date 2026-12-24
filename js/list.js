@@ -397,9 +397,38 @@
         <td class="nowrap">${q.sale_code ? `<b>${esc(q.sale_code)}</b> · ` : ''}${esc(q.owner_name)}</td><td class="r">${money(q.subtotal)}</td><td class="nowrap"><span class="st st-${q.status}">${ST[q.status]}</span></td>
         <td>${whyTag(q, user.role === 'admin' || (user.role === 'sales' && String(q.owner_id) === String(user.id))) || '<span class="mut">-</span>'}</td><td>${esc(q.out_note || '')}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  function drawList(rows) {
-    if (!rows.length) { $('panel').innerHTML = '<div class="empty">ไม่มีใบเสนอราคาตามเงื่อนไขนี้</div>'; return; }
-    sortRows(rows, 'list');
+  // ---------- ตารางรายการ: ปักหมุด + ซ่อนใบเก่า + แบ่งหน้า ----------
+  // ปักบนเสมอ: รออนุมัติ → อนุมัติแล้วที่ยังรอลูกค้าตอบ → ที่เหลือ (อนุมัติแล้วแต่ปิดงานแล้ว = เรียงปกติ ไม่งั้นใบเก่าจะค้างบนทั้งหมด)
+  // ซ่อนใบที่ไม่เคลื่อนไหวเกิน 30 วัน เฉพาะตอนดูปีปัจจุบันโดยไม่ได้เลือกเดือน/สถานะ/ค้นหา (เลือกเอง = อยากเห็นครบ) · การ์ดและรายงานนับครบทุกใบเหมือนเดิม
+  const OLD_DAYS = 30, PER = 50;
+  const pin = q => q.appr === 'wait' && q.status !== 'cancel' ? 0 : q.appr === 'ok' && q.status === 'open' ? 1 : 2;
+  const lastMoveOf = q => Math.max(...(q.appr === 'pre' ? [q.doc_date] : [q.doc_date, q.saved_at, q.approved_at, q.updated_at]).map(v => v ? new Date(String(v).replace(' ', 'T')).getTime() || 0 : 0));
+  const isOld = q => pin(q) === 2 && Date.now() - lastMoveOf(q) > OLD_DAYS * 864e5;
+  function pagerHtml(page, pages) {
+    if (pages < 2) return '';
+    const show = [...new Set([1, page - 1, page, page + 1, pages])].filter(p => p >= 1 && p <= pages).sort((a, b) => a - b);
+    return `<div class="pager"><button class="btn btn-sm" data-pg="${page - 1}"${page === 1 ? ' disabled' : ''}>‹ ก่อนหน้า</button>
+      ${show.map((p, i) => `${i && p - show[i - 1] > 1 ? '<span class="mut">…</span>' : ''}<button class="btn btn-sm${p === page ? ' on' : ''}" data-pg="${p}"${p === page ? ' aria-current="page"' : ''}>${p}</button>`).join('')}
+      <button class="btn btn-sm" data-pg="${page + 1}"${page === pages ? ' disabled' : ''}>ถัดไป ›</button></div>`;
+  }
+  let viewKey = '';
+  const savePage = p => sessionStorage.setItem('qt_pg', JSON.stringify([viewKey, p]));      // กลับมาจากหน้าใบ = อยู่หน้าเดิม · เปลี่ยนตัวกรอง = กลับหน้า 1
+  function drawList(found) {
+    if (!found.length) { $('panel').innerHTML = '<div class="empty">ไม่มีใบเสนอราคาตามเงื่อนไขนี้</div>'; return; }
+    const f = ['f-year', 'f-month', 'f-owner', 'f-ind', 'f-status', 'f-q'].map(k => $(k).value.trim());
+    const canHide = Number(f[0]) === new Date().getFullYear() && !f[1] && !f[4] && !f[5];
+    const showOld = sessionStorage.getItem('qt_old') === '1', oldN = canHide ? found.filter(isOld).length : 0;
+    const list = oldN && !showOld ? found.filter(q => !isOld(q)) : found;
+    sortRows(list, 'list');
+    if (!f[4]) list.sort((a, b) => pin(a) - pin(b));      // ลำดับเดิมในกลุ่มไม่เปลี่ยน
+    viewKey = JSON.stringify([f, sort.list, showOld]);
+    let page = 1;
+    try { const s = JSON.parse(sessionStorage.getItem('qt_pg')); if (s && s[0] === viewKey) page = s[1]; } catch (e) {}
+    const pages = Math.max(1, Math.ceil(list.length / PER));
+    page = Math.min(pages, Math.max(1, page));
+    const rows = list.slice((page - 1) * PER, page * PER);
+    const foot = `<div class="list-foot">${pagerHtml(page, pages)}${oldN ? `<button class="btn old-btn" data-old="${showOld ? 0 : 1}">${showOld ? `🔼 ซ่อนใบเก่าเกิน ${OLD_DAYS} วัน` : `🔽 ดูเพิ่มเติม · ใบเก่าเกิน ${OLD_DAYS} วัน อีก ${oldN.toLocaleString()} ใบ`}</button>` : ''}</div>`;
+    if (!list.length) { $('panel').innerHTML = `<div class="empty">ไม่มีใบที่เคลื่อนไหวใน ${OLD_DAYS} วันนี้</div>${foot}`; return; }
     const canEdit = q => user.role === 'admin' || (user.role === 'sales' && String(q.owner_id) === String(user.id));
     $('panel').innerHTML = `<table class="grid"><thead><tr>
         ${th('list', 'doc_no', 'เลขที่')}${th('list', 'doc_date', 'วันที่')}${th('list', 'customer_name', 'ลูกค้า')}
@@ -420,7 +449,7 @@
           : `<span class="st st-${q.status}">${stTxt(q, q.status)}</span>`}${signedBtn(q)}${isLate(q) ? `<div><span class="tag late-tag" title="นับจากวันที่ Manager อนุมัติ · ควรโทรตามลูกค้า">⏰ รอมา ${q.wd} วัน</span></div>` : ''}${whyTag(q, canEdit(q))}</td>
         <td class="nowrap">${!Auth.ro(user) ? `<button class="btn btn-sm" data-ec="${esc(q.doc_no)}" data-can="${canEdit(q) ? 1 : ''}" title="แก้ไขใบนี้ หรือ คัดลอกเป็นใบใหม่">✏️ แก้ไข/คัดลอก</button>` : ''}</td>
       </tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="5">รวม ${rows.length} ใบ</td><td class="r">${money(rows.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(rows.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>`;
+      <tfoot><tr><td colspan="5">รวม ${list.length.toLocaleString()} ใบ${pages > 1 ? ` (ทุกหน้า) · หน้านี้ใบที่ ${(page - 1) * PER + 1}-${(page - 1) * PER + rows.length}` : ''}${oldN && !showOld ? ' <span class="mut">ไม่รวมใบเก่าที่ซ่อน</span>' : ''}</td><td class="r">${money(list.reduce((s, q) => s + q.subtotal, 0))}</td><td class="r">${money(list.reduce((s, q) => s + q.total, 0))}</td><td colspan="2"></td></tr></tfoot></table>${foot}`;
   }
 
   // ---------- สถิติการแก้ใบ (ท้ายแท็บสรุปตามเซลล์) ----------
@@ -546,6 +575,9 @@
       sort[tab] = [h.dataset.sort, s[0] === h.dataset.sort ? -s[1] : (['doc_no', 'doc_date', 'name', 'customer_name', 'owner_name', 'who', 'key', 'status'].includes(h.dataset.sort) ? 1 : -1)];
       draw(); return;
     }
+    const pg = e.target.closest('[data-pg]'), od = e.target.closest('[data-old]');
+    if (pg) { savePage(Number(pg.dataset.pg)); draw(); window.scrollTo(0, $('tabs').getBoundingClientRect().top + window.scrollY - $('topbar').offsetHeight - 8); return; }
+    if (od) { sessionStorage.setItem('qt_old', od.dataset.old); draw(); return; }
     const v = e.target.closest('[data-vat]');
     if (v) { sessionStorage.setItem('qt_vat', v.dataset.vat); draw(); return; }
     const pf = e.target.closest('[data-pdf]');
